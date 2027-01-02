@@ -17,7 +17,6 @@
 		.say.first b { color: var(--glyph-tone-2); }
 		.say.second { margin-inline-start: var(--space-6); }
 		.say.second b { color: var(--glyph-tone-4); }
-		details summary { cursor: pointer; color: var(--color-accent); font-weight: 600; margin-block-start: var(--space-3); }
 		.flow { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
 		.step { margin-block-start: var(--space-3); }
 		.step h3 { margin-block-start: 0; }
@@ -27,18 +26,16 @@
 <body>
 	<main>
 		<h1>How Thinkle writes a joke</h1>
-		<p class="lead">Once a day a small model picks one story from the news and retells it as two lines between two friends, in a world of its own. Nothing publishes until a judge has read it.</p>
+		<p class="lead">Once a day a small model picks one story from the news and jokes about its headline in two lines between two friends. Nothing publishes until a judge has read it.</p>
 
 		<h2>One exchange</h2>
 		<div class="panel">
-			<p class="news">The news, made up for this page: <span data-example="item">Rivertown says its new app reports potholes in seconds. Repairs take eight months.</span></p>
+			<p class="news">The headline, made up for this page: Rivertown's new app reports potholes in seconds, repairs take eight months</p>
 			<div class="talk">
 				<p class="say first"><b data-setting="speakers.0">Thinkler</b><span data-example="a">Cuppington can report potholes in seconds now.</span></p>
 				<p class="say second"><b data-setting="speakers.1">Thinkleton</b><span data-example="b">Lovely. That leaves eight months to get to know each one.</span></p>
 			</div>
-			<details><summary>One more thing</summary><p data-example="hidden">Mine already has a duck.</p></details>
 		</div>
-		<p>Thinkler believes every announcement. Thinkleton reads the small print and takes it seriously, one honest step further than anyone meant.</p>
 
 		<h2>From news to joke</h2>
 		<ol class="flow" aria-label="The steps">
@@ -64,7 +61,7 @@
 			</section>
 			<section data-panel="write" hidden>
 				<h3>The model writes</h3>
-				<p>It renames everything real into the invented world, finds what is silly, then writes the two lines and a hidden third, with its own angle. It may think for up to <b data-setting="calls.write.thinking_tokens">2,048</b> tokens before it answers.</p>
+				<p>It reads only the headline and writes the two lines and a short title, with made-up names. It may think for up to <b data-setting="calls.write.thinking_tokens">2,048</b> tokens before it answers.</p>
 			</section>
 			<section data-panel="judge" hidden>
 				<h3>A judge reads it</h3>
@@ -75,22 +72,6 @@
 				<p>A refused draft gets one more try. If that fails too, the last good one stays up. The run starts at 13:30 UTC, or after a later news refresh if GitHub skips that, and must finish within <b data-setting="time_limit_minutes">120</b> minutes.</p>
 			</section>
 		</div>
-
-		<h2>The invented world</h2>
-		<p>Yen Idhazh is a utopia where every problem is officially solved. Real people, places and companies become local ones:</p>
-		<table>
-			<thead><tr><th scope="col">In the news</th><th scope="col">In Yen Idhazh</th></tr></thead>
-			<tbody>
-				<tr><td>A leader</td><td>The First Steward</td></tr>
-				<tr><td>A parliament</td><td>The Hall of Second Thoughts</td></tr>
-				<tr><td>A capital</td><td>Cuppington</td></tr>
-				<tr><td>Other countries</td><td>Velmora, Quillonia, Marrowmere, the Brindle Isles</td></tr>
-				<tr><td>A bank</td><td>Thinkles Bank</td></tr>
-				<tr><td>A cloud and AI company</td><td>Thinkeloud</td></tr>
-				<tr><td>Money</td><td>The thinkle</td></tr>
-			</tbody>
-		</table>
-		<p class="quiet">No code swaps names. The model is given the world and does the renaming, and the judge refuses any real name it still finds.</p>
 
 		<h2>What stops a bad one</h2>
 		<table>

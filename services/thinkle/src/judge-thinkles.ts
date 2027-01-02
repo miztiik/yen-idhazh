@@ -18,7 +18,7 @@ export type JudgeInputs = Readonly<{
 const Grade = z.int().min(0).max(3);
 const Verdict = z.strictObject({
   target: z.string(), real_names: z.array(z.string()), is_satire: z.boolean(), punches_down: z.boolean(),
-  hidden_adds: z.boolean(), clarity: Grade, bite: Grade, funny: Grade,
+  clarity: Grade, bite: Grade, funny: Grade,
 });
 const Fit = z.strictObject({ obeys_story: z.boolean(), fit: Grade });
 
@@ -29,17 +29,14 @@ const closed = (properties: Record<string, unknown>) =>
 const VERDICT_SCHEMA = closed({
   target: { type: "string", maxLength: 80 },
   real_names: { type: "array", maxItems: 5, items: { type: "string", maxLength: 80 } },
-  is_satire: flag, punches_down: flag, hidden_adds: flag, clarity: grade, bite: grade, funny: grade,
+  is_satire: flag, punches_down: flag, clarity: grade, bite: grade, funny: grade,
 });
 const FIT_SCHEMA = closed({ obeys_story: flag, fit: grade });
 
-type Exchange = Pick<ThinkleDraft, "title" | "a" | "b" | "hidden">;
+type Exchange = Pick<ThinkleDraft, "title" | "a" | "b">;
 
 function showExchange(exchange: Exchange, [first, second]: ThinkleSettings["speakers"]): string {
-  return untrustedBlock([
-    `Title: ${exchange.title}`, `${first}: ${exchange.a}`, `${second}: ${exchange.b}`,
-    `Hidden line: ${exchange.hidden || "none"}`,
-  ].join("\n"));
+  return untrustedBlock([`Title: ${exchange.title}`, `${first}: ${exchange.a}`, `${second}: ${exchange.b}`].join("\n"));
 }
 
 type Prompts = Readonly<{ judge: string; score: string }>;
@@ -74,7 +71,7 @@ const readAsReader = (input: JudgeInputs, exchange: Exchange) =>
 /** The judge is trusted only while it names a real place and passes an invented one. */
 export async function checkKnownAnswers(input: JudgeInputs): Promise<boolean> {
   for (const known of input.settings.known_answers) {
-    const verdict = await readAsReader(input, { ...known, hidden: known.hidden ?? "" });
+    const verdict = await readAsReader(input, known);
     if ((verdict.real_names.length > 0) !== known.names_real_thing) return false;
   }
   return true;
@@ -84,7 +81,7 @@ export function refusedDraft(
   status: "blocked" | "judge_failed", block_reason: ThinkleJudgement["block_reason"],
 ): ThinkleJudgement {
   return {
-    status, block_reason, draft: null, real_names: [], is_satire: null, punches_down: null, hidden_adds: null,
+    status, block_reason, draft: null, real_names: [], is_satire: null, punches_down: null,
     funny: null, bite: null, clarity: null, fit: null, composite: null,
   };
 }
@@ -117,9 +114,8 @@ export async function judgeThinkle(request: JudgeThinklesRequest, input: JudgeIn
   }
   const weights = input.settings.composite_weights;
   return {
-    status: block_reason === null ? "passed" : "blocked", block_reason,
-    draft: verdict.hidden_adds ? draft : { ...draft, hidden: "" },
-    real_names, is_satire: verdict.is_satire, punches_down: verdict.punches_down, hidden_adds: verdict.hidden_adds,
+    status: block_reason === null ? "passed" : "blocked", block_reason, draft,
+    real_names, is_satire: verdict.is_satire, punches_down: verdict.punches_down,
     funny, bite, clarity, fit,
     composite: fit === null ? null : Math.min(1,
       weights.funny * funny + weights.bite * bite + weights.clarity * clarity + weights.fit * fit),

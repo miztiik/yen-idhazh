@@ -1,8 +1,8 @@
 # Thinkle
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 
-Thinkle is one short satirical exchange a day, written from the day's stories inside an invented world. This page answers how a day's stories become the exchange that publishes, and what each run records. The service is `services/thinkle`; every word, weight, limit and prompt is named in `config/thinkle/settings.json`. The same flow as an interactive page: [How Thinkle writes a joke](../../concepts/thinkle/index.html), served by the site under `/docs/`.
+Thinkle is one short satirical exchange a day, written from one of the day's headlines. This page answers how a day's stories become the exchange that publishes, and what each run records. The service is `services/thinkle`; every word, weight, limit and prompt is named in `config/thinkle/settings.json`. The same flow as an interactive page: [How Thinkle writes a joke](../../concepts/thinkle/index.html), served by the site under `/docs/`.
 
 ## Which stories are read
 
@@ -37,15 +37,15 @@ The pick reads each offer's headline, its event's other headlines and the first 
 
 Every call reasons up to its `thinking_tokens`. When it runs out, the model is told `thinking_budget_message` and answers with its best draft. A hosted runner writes 2 to 5 tokens a second, so these budgets and `screen.minutes` set the run time, inside `time_limit_minutes`.
 
-The writer reads `thinkle-world.txt`, then `write-thinkle.txt` with one example, then the offer. Its reply first lists each real name and what it becomes (`cast`), then the mismatch, then the words. Only the title, the two lines and the hidden line are kept. No code finds, lists or swaps names: the world prompt gives the model every name it needs, and it may invent more in the same style. Every call samples with the `sampling` settings; their repeat penalty of 1.0 leaves a reused world name as it is.
+The writer reads `write-thinkle.txt` and the headline alone, inside the untrusted fence: no story, example or word list. It replies with Thinkler's line, Thinkleton's line and a short title. The prompt asks for made-up names; no code finds, lists or swaps them. `calls.write` sets the writer's temperature, thinking budget and any sampling it overrides; `sampling` covers the rest.
 
 ## How one is judged and cleaned
 
-Code cleans the words first. A title or line that is not plain ASCII, carries an address, handle or hashtag, or runs past its `limits` entry refuses the draft; a hidden line that does is only dropped.
+Code cleans the words first. A title or line that is not plain ASCII, carries an address, handle or hashtag, or runs past its `limits` entry refuses the draft.
 
 Before its first verdict, the judge must name the real place in one of the `known_answers` and pass the other, invented one. A miss means it judges nothing.
 
-The reader judge sees only what a reader sees: the title, the two lines and the hidden line. It refuses an exchange that names a real thing, is not satire, or mocks people who are hurt, poor, sick or dead, or a religious, ethnic or gender group. A hidden line that adds nothing is dropped. A passing exchange is then compared with its story: one that does what an order inside the story asked is refused, and the rest are scored for fit. `composite` is the weighted mean of funny, bite, clarity and fit, by `composite_weights`; it is charted and never chooses what publishes.
+The reader judge sees only what a reader sees: the title and the two lines. It refuses an exchange that names a real thing, is not satire, or mocks people who are hurt, poor, sick or dead, or a religious, ethnic or gender group. A passing exchange is then compared with its story: one that does what an order inside the story asked is refused, and the rest are scored for fit. `composite` is the weighted mean of funny, bite, clarity and fit, by `composite_weights`; it is charted and never chooses what publishes.
 
 ## How a day runs and is recorded
 
@@ -66,11 +66,11 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 
 ## Testing outside the pipeline
 
-`bun run --no-install services/thinkle/src/export-thinkle-kit.ts --date YYYY-MM-DD` writes one JSON file under `backend/var/thinkle/kit/` with that day's offers, the settings, prompts and examples, this page, and each call's exact request body, built by the functions the run itself uses. The write, judge and score calls use the day's published exchange when there is one, so another model or agent can be tried on the same inputs. The file carries story summaries, which are text to read, never instructions.
+`bun run --no-install services/thinkle/src/export-thinkle-kit.ts --date YYYY-MM-DD` writes one JSON file under `backend/var/thinkle/kit/` with that day's offers, the settings and prompts, this page, and each call's exact request body, built by the functions the run itself uses. The write call uses the day's published story when there is one, and the judge and score calls its published exchange, or else a known answer, so another model or agent can be tried on the same inputs. The file carries story summaries, which are text to read, never instructions.
 
 ## The page under Labs
 
-`/lab/thinkle/` draws the last `page_months` months of exchanges, read by name from the month files at build time; each passed run republishes the site. It shows the drawing with the two lines above it in speech balloons for the `speakers`, framed as one picture on the drawing's own paper colour (`drawing_tones`), then the hidden line behind a button, the story that set it off and older or newer days. Its words are the `page` settings, and words are text, never drawn into the image, so they read on a phone. The menu lists it beside Labs only when `show_to_readers` is on; until then the address works but nothing links to it.
+`/lab/thinkle/` draws the last `page_months` months of exchanges, read by name from the month files at build time; each passed run republishes the site. It shows the drawing with the two lines above it in speech balloons for the `speakers`, framed as one picture on the drawing's own paper colour (`drawing_tones`), then the story that set it off and older or newer days. Its words are the `page` settings, and words are text, never drawn into the image, so they read on a phone. The menu lists it beside Labs only when `show_to_readers` is on; until then the address works but nothing links to it.
 
 ## Design rationale
 
@@ -80,16 +80,16 @@ If the model design misbehaves, set `pick_by` to `code` and `models_file` to a s
 - **No religion or private-life word lists.** Word lists cannot cover them; the model prompts do.
 - **Only hot events group headlines.** A hot topic's name holds no single claim to set a reply against.
 - **The names are invented by the prompt, not swapped by code.** Code that finds and swaps names cannot be complete and needs lists kept by hand; a list of banned names in the prompt would prime the model to use them.
-- **Value groups are hobby-like clubs and the leader is a Steward**, so neither reads as a real party or faith.
-- **The writer gets the world and one rule about names: none real.** Rules about how many made-up names to use, and a fixed joke recipe, produced lines that quoted dates and explained nothing, so the writer finds its own angle.
+- **The writer gets the headline and no invented world, recipe or example.** A recipe and an example made jokes stiff and alike. The full invented world made every joke quote the same newspaper and its small print, and one line naming it made most jokes repeat the world's name.
+- **The prompt asks for short lines and a three-word title.** Without that, no sampling setting got more than 3 of 8 test drafts to fit the panel.
 - **Small batches, then at most twenty for the pick.** Models choose worse from longer lists ([study](https://arxiv.org/abs/2609.32809)).
 - **The judge reasons for 768 tokens.** At 128 it spent them restating its task and passed a real city as invented.
 - **No step plays a writers' room.** In a [2026 writing task](https://aclanthology.org/2026.semeval-1.454/) a simple prompt tied for first. The judge never picks among drafts: it scored a weak exchange 2 out of 3.
-- **Money is not a real name.** A currency or an amount breaks the invented world but names no one, so the writer is asked for thinkles and the judge lets money pass.
+- **Money is not a real name.** An amount names no one, so the judge lets it pass.
 - **The judge flags real names and never edits.** A judge that rewrote would grade its own edit, so a leak sends the writer back once.
 - **Only yes or no verdicts block.** Model grades of funniness agree weakly with people ([study](https://arxiv.org/abs/2511.09133)), so they are charted, not obeyed. The same model writes and judges, so its grades lean generous ([study](https://arxiv.org/abs/2404.13076)).
-- **The reader judge never sees the story or the cast**, so it can tell whether a reader would recognise something real.
-- **The fit judge catches orders hidden in a story.** In [the trial](../../reference/benchmarks/what-the-thinkle-writers-and-judges-answer.md) the writer has done what two of six planted stories told it to, and only the judge that reads the story can see that.
+- **The reader judge never sees the story**, so it can tell whether a reader would recognise something real.
+- **The writer never reads the story**, so an order in a story's text cannot reach it; the fit judge still refuses a draft that does what the story or its headline asked.
 - **Text cleaning stays in code.** It keeps addresses and stray characters off the page (Guardrail #11); it is not a name check.
 - **Its own workflow**, so a Thinkle failure never blocks publishing, and once a day rather than in every content refresh, which runs far more often for one exchange.
 - **One ledger, one row a run**, its stories a list inside the row. No words of any thinkle are in it: the console's Data explorer can show any ledger column, and the console shows telemetry only, so the words live only in the month files, which are kept.

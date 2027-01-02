@@ -14,7 +14,7 @@ import { rankThinkleCandidates } from "./rank-thinkle-candidates";
 import { readDayStories, readHotList, readRecentPicks } from "./read-thinkle-inputs";
 import { offersForPick, screenRequest } from "./screen-thinkles";
 import { thinklePagePath } from "./write-thinkle-page-data";
-import { buildWriterInstructions, writeRequest } from "./write-thinkles";
+import { writeRequest } from "./write-thinkles";
 
 type Entry = Parameters<typeof buildThinkleCompletion>[1];
 
@@ -30,13 +30,13 @@ export function buildThinkleKit(input: {
   published: ThinklePageEntry | null;
 }) {
   const { date, config, model, offers, published } = input;
-  const { settings, prompts, examples } = config;
+  const { settings, prompts } = config;
   const send = (request: ThinkleRequest) => buildThinkleCompletion(request, model, settings);
   const batches = Array.from({ length: Math.ceil(offers.length / settings.screen.batch) },
     (_, at) => offers.slice(at * settings.screen.batch, (at + 1) * settings.screen.batch));
   const item = offers.find(offer => offer.item_id === published?.item_id) ?? offers[0];
-  const example = examples[0]!;
-  const exchange = published === null ? example : { ...published, hidden: published.hidden ?? "" };
+  const sample = settings.known_answers.find(known => !known.names_real_thing) ?? settings.known_answers[0]!;
+  const exchange = published ?? sample;
   const calls = item === undefined ? [] : [
     ...batches.map((batch, at) => ({ step: "screen", note: `batch ${at + 1}`, request: send(screenRequest(batch, prompts.screen, settings)) })),
     {
@@ -44,12 +44,11 @@ export function buildThinkleKit(input: {
       request: send(pickRequest(offersForPick(offers, [], settings.items_for_model), prompts.pick, settings)),
     },
     {
-      step: "write", note: `offer ${item.item_id}, first example`,
-      request: send(writeRequest({ date, item, reasoning: true, real_names: [] },
-        buildWriterInstructions(prompts.world, prompts.write, example), settings)),
+      step: "write", note: `offer ${item.item_id}`,
+      request: send(writeRequest({ date, item, reasoning: true, real_names: [] }, prompts.write.trim(), settings)),
     },
     {
-      step: "judge", note: published === null ? "first example exchange" : "the day's published exchange",
+      step: "judge", note: published === null ? "a known answer" : "the day's published exchange",
       request: send(verdictRequest(exchange, prompts, settings)),
     },
     { step: "score", note: "the same exchange against its story", request: send(fitRequest(item, exchange, prompts, settings)) },
@@ -62,7 +61,6 @@ export function buildThinkleKit(input: {
     flow: input.flow,
     settings,
     prompts,
-    examples,
     offers,
     calls,
   };

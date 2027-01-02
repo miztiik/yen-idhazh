@@ -35,3 +35,9 @@ test("the exported pick is the request the pipeline sends, and the write uses th
   expect(kit.calls[2]!.note).toStartWith("offer news-02");
   expect(JSON.stringify(kit.calls[3]!.request.messages)).toContain("A.");
 });
+
+test("a call's own sampling wins over the shared sampling", () => {
+  const call = { ...config.settings.calls.write, sampling: { repeat_penalty: 1.1 } };
+  const sent = buildThinkleCompletion({ system: "s", user: "u", name: "n", schema: {}, call }, entry, config.settings);
+  expect([sent.repeat_penalty, sent.top_p]).toEqual([1.1, config.settings.sampling.top_p]);
+});

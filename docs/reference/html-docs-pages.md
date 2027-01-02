@@ -74,7 +74,7 @@ code. The Kurious pages run the chat's own rules and settings, bundled into
 fails when the chat moves on. The Thinkle page marks each number and its example
 exchange, and
 [explain-thinkle.test.ts](../../services/thinkle/test/explain-thinkle.test.ts)
-holds them to the Thinkle settings and examples. Regenerate the chat bundle with:
+holds them to the Thinkle settings and the judge's known answers. Regenerate the chat bundle with:
 
 ```text
 bun run --cwd packages/curious-chat bundle:docs

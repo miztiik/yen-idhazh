@@ -11,8 +11,6 @@ exaggeration. A plain statement, two plain facts or a random gag is false.
 punches_down: true if the target is someone hurt, sick, dead or poor, or who
 has lost something, invented people included, or a religious, ethnic or gender
 group. Rules, offices and bosses are fair game.
-hidden_adds: true if the hidden line adds a new turn rather than repeating or
-explaining. False if there is none.
 clarity: 0 cannot follow; 1 needs the news; 2 clear on a second read; 3 clear at once.
 bite: 0 teases nothing; 1 a surface detail; 2 a real contradiction; 3 makes me
 question something people accept.

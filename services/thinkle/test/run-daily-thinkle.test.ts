@@ -27,9 +27,9 @@ await writeFile(dayFile, JSON.stringify({
 }));
 afterAll(() => rm(root, { recursive: true, force: true }));
 
-const draft = JSON.stringify({ cast: [], folly: "x", title: "Forms", a: "Permits are faster now.", b: "Bring two forms.", hidden: "" });
+const draft = JSON.stringify({ thinkler: "Permits are faster now.", thinkleton: "Bring two forms.", title: "Forms" });
 const verdict = (extra: object = {}) => JSON.stringify({
-  target: "the Rule Board", real_names: [], is_satire: true, punches_down: false, hidden_adds: false,
+  target: "the Rule Board", real_names: [], is_satire: true, punches_down: false,
   clarity: 3, bite: 2, funny: 2, ...extra,
 });
 

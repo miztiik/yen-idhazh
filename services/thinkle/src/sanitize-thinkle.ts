@@ -21,11 +21,11 @@ export function cleanLine(text: string, maxChars: number): string | null {
   return plain;
 }
 
-/** A draft whose title or lines fail is refused; a hidden line that fails is dropped. */
+/** A draft whose title or lines fail is refused. */
 export function cleanDraft(draft: ThinkleDraft, limits: ThinkleSettings["limits"]): ThinkleDraft | null {
   const title = cleanLine(draft.title, limits.title);
   const a = cleanLine(draft.a, limits.a);
   const b = cleanLine(draft.b, limits.b);
   if (title === null || a === null || b === null) return null;
-  return { item_id: draft.item_id, title, a, b, hidden: cleanLine(draft.hidden, limits.hidden) ?? "" };
+  return { item_id: draft.item_id, title, a, b };
 }

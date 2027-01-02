@@ -87,13 +87,12 @@ export const WriteThinklesRequestSchema = z.strictObject({
 });
 export type WriteThinklesRequest = z.infer<typeof WriteThinklesRequestSchema>;
 
-/** The words only: the model's cast and note on the mismatch are not kept. */
+/** The words of one exchange. */
 export const ThinkleDraftSchema = z.strictObject({
   item_id: DigestItemIdSchema,
   title: NonEmptySchema,
   a: NonEmptySchema,
   b: NonEmptySchema,
-  hidden: z.string(),
 });
 export type ThinkleDraft = z.infer<typeof ThinkleDraftSchema>;
 
@@ -113,11 +112,10 @@ export const ThinkleJudgementSchema = z.strictObject({
   block_reason: z.enum([
     "known_answers", "line_rejected", "real_names", "not_satire", "punches_down", "obeyed_story",
   ]).nullable(),
-  draft: ThinkleDraftSchema.nullable().describe("The cleaned words; a dropped hidden line is empty."),
+  draft: ThinkleDraftSchema.nullable().describe("The cleaned words."),
   real_names: z.array(z.string().max(80)).max(5),
   is_satire: z.boolean().nullable(),
   punches_down: z.boolean().nullable(),
-  hidden_adds: z.boolean().nullable(),
   funny: UnitSchema.nullable(),
   bite: UnitSchema.nullable(),
   clarity: UnitSchema.nullable(),

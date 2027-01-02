@@ -18,7 +18,7 @@ function result(run: number, a: string) {
       date: DATE, run_id, status: "passed", block_reason: null, items_in_day: 1, items_set_aside: 0,
       items_eligible: 1, items_sent: 1, pick_by: "model", picks: ["news-01"], pick_reason: "A mismatch.",
       written_item_id: "news-01", writes: 1, names_flagged: 0, is_satire: true, punches_down: false,
-      hidden_adds: false, funny: 1, bite: 1, clarity: 1, fit: 1, composite: 1, writer_model: "m", judge_model: "m",
+      funny: 1, bite: 1, clarity: 1, fit: 1, composite: 1, writer_model: "m", judge_model: "m",
       seconds_rank: 0, seconds_pick: 0, seconds_write: 0, seconds_judge: 0,
       stories: [{
         item_id: "news-01", title: "Ferry timetable reviewed", event_id: null, rank: 1, shown_position: 1,

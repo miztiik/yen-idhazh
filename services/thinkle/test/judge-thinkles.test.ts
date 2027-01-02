@@ -11,10 +11,9 @@ const item: ThinkleCandidate =
   { item_id: "news-01", title: "Town bans queues", event_id: null, also: [], story: "Queues.", factors: [], score: 0, rank: 1 };
 const draft: ThinkleDraft = {
   item_id: "news-01", title: "Queues", a: "The Rule Board has banned queues.", b: "We can wait in one heap.",
-  hidden: "It already has a chair.",
 };
 const verdict = (real_names: string[], extra: object = {}) => JSON.stringify({
-  target: "the Rule Board", real_names, is_satire: true, punches_down: false, hidden_adds: false,
+  target: "the Rule Board", real_names, is_satire: true, punches_down: false,
   clarity: 3, bite: 2, funny: 2, ...extra,
 });
 
@@ -41,9 +40,9 @@ async function judge(replies: Generate, words: ThinkleDraft = draft) {
   return ThinkleJudgementSchema.parse(await response.json());
 }
 
-test("a passing exchange is scored, and a hidden line that adds nothing is dropped", async () => {
+test("a passing exchange is scored", async () => {
   const judged = await judge(recorded(verdict([])).generate);
-  expect([judged.status, judged.fit, judged.draft?.hidden]).toEqual(["passed", 1, ""]);
+  expect([judged.status, judged.fit, judged.draft]).toEqual(["passed", 1, draft]);
   expect(judged.composite).toBeCloseTo(0.35 * 2 / 3 + 0.3 * 2 / 3 + 0.2 + 0.15);
 });
 

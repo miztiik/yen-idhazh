@@ -57,7 +57,6 @@
     "./config-files/server-address": "./src/schemas/config-files/server-address.ts",
     "./config-files/topic-metrics": "./src/schemas/config-files/topic-metrics.schema.ts",
     "./config-files/thinkle-settings": "./src/schemas/config-files/thinkle-settings.schema.ts",
-    "./config-files/thinkle-examples": "./src/schemas/config-files/thinkle-examples.schema.ts",
     "./config-files/thinkle-trial-set": "./src/schemas/config-files/thinkle-trial-set.schema.ts",
     "./ledger-catalog": "./src/ledger-catalog.ts",
     "./corpus-layout": "./src/corpus-layout.ts",
