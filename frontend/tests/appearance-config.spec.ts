@@ -106,7 +106,7 @@ test.describe('route-owned console configuration', () => {
 		]);
 		const supplied = ['top-publishers', 'publisher-breadth'];
 		const standing = ['feed-health', 'feeds-failed', 'feed-recovery', 'feed-recovery-failures'];
-		const ranking = ['publisher-selections', 'selection-scores', 'why-chosen', 'article-requests', 'publisher-request-failures', 'article-publication', 'article-failure-reasons', 'article-loss-publishers', 'zero-publications'];
+		const ranking = ['selection-scores', 'why-chosen', 'article-requests', 'publisher-request-failures', 'article-publication', 'article-failure-reasons', 'article-loss-publishers', 'zero-publications'];
 		const classified = ['article-kinds', 'article-sentiment', 'article-stances', 'article-sections', 'article-tags'];
 		expect(routes.voices.panel_groups).toEqual([
 			{ id: 'what-the-sources-supplied', title: '', panels: supplied },

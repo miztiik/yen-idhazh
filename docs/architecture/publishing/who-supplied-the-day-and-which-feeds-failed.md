@@ -105,8 +105,7 @@ complete from 9 December 2026; earlier days mostly are not.
 
 ## Selection
 
-The publisher plot ranks recorded publisher IDs, not feed IDs substituted for
-unknown ones. Selected article scores run from 0 to 1 and are not an
+Selected article scores run from 0 to 1 and are not an
 article-quality grade. A repeat penalty larger than the article's own points
 gives 0. Rows saved as raw points are shown on the same scale.
 Hardware's blue candles keep the min, max and median at their recorded values.
