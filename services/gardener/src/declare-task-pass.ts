@@ -33,9 +33,13 @@ export type Pass = Readonly<{
   pages_read: number | null;
   // What a compaction did, period by period; null for every other pass.
   periods: PeriodsTaken | null;
+  // Bytes of the ledger data files the task keeps, totalled at the end of the pass. Null for a pass that does not total
+  // them: any pass that is not a compaction, and a compaction that could not.
+  stored_bytes: number | null;
 }>;
 
-type PassDefaults = "written" | "appended" | "handled_through" | "fault" | "recovered" | "idle_outcome" | "pages_read" | "periods";
+type PassDefaults =
+  | "written" | "appended" | "handled_through" | "fault" | "recovered" | "idle_outcome" | "pages_read" | "periods" | "stored_bytes";
 
 export type PassFields = Omit<Pass, PassDefaults> & Partial<Pick<Pass, PassDefaults>>;
 
@@ -43,7 +47,7 @@ export type PassFields = Omit<Pass, PassDefaults> & Partial<Pick<Pass, PassDefau
 export function createPass(fields: PassFields): Pass {
   return {
     written: [], appended: [], handled_through: null, fault: null, recovered: [], idle_outcome: "not-due",
-    pages_read: null, periods: null, ...fields,
+    pages_read: null, periods: null, stored_bytes: null, ...fields,
   };
 }
 

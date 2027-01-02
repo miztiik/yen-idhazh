@@ -1,10 +1,11 @@
 /** Does a compaction of trial roots pack each root under its own ledger folders, in order, and stop at the first root that needs another wake? */
 import { existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 import { COMPACTION_TASK } from "../src/run-compaction";
 import { buildDeclaration } from "./build-gardener-config";
-import { declare, plantGarden, runGarden } from "./build-shard-garden";
+import { declare, plantGarden, rowsByTask, runGarden } from "./build-shard-garden";
 import { removeCheckouts } from "./make-checkout";
 import { fileRecord } from "./write-gardener-record";
 
@@ -45,5 +46,21 @@ describe("a compaction of trial roots", () => {
         days_packed: ["2026-09-24", "2026-09-23"], empty_periods: ["2026-09-25", "2026-09-24"], daily_mark: "2026-09-25",
       },
     }]);
+    // Root c was never read, so no total is recorded.
+    expect((await rowsByTask(root, run.record))["compact-trial"]?.stored_bytes).toBeNull();
+  });
+
+  test("records the bytes of every root's compact files added up, once each root was read", async () => {
+    const root = await plantGarden();
+    const trials = ["a", "b", "c"];
+    for (const trial of trials) await fileRecord(root, "2026-09-24", {}, { trial: `pipeline-tests/${trial}` });
+
+    const { run } = await runGarden(root, declare({ "compact-trial": TRIAL }), ["compact-trial"], {
+      tables: { named: {}, shared: { compaction: COMPACTION_TASK } },
+    });
+
+    if (run.check !== null) throw new Error(`the shard was refused: ${run.check.id}`);
+    const sizes = await Promise.all(trials.map(async trial => (await stat(join(root, ...dayFileOf(trial, "2026-09-24").split("/")))).size));
+    expect((await rowsByTask(root, run.record))["compact-trial"]?.stored_bytes).toBe(sizes.reduce((total, size) => total + size, 0));
   });
 });

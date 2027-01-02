@@ -88,6 +88,8 @@ async function compactRoot(
     return stopAtIndexes(context, emit, policy, folders, error);
   }
 
+  // A dry run commits nothing, so its tree keeps the files the indexes name before any step, a rebuilt index included.
+  const dryRunEntries = record.entriesNow();
   const expiry = await runExpiryStep({ policy, today, operatorRange, listing, folders, record, changes, emit });
   const months = chooseFirstRunMonths({ policy, today, dailyMark: record.marks.daily, operatorRange });
   listing = await namePeriodPaths({ listing: expiry.listing, folders, record, emit, months });
@@ -120,6 +122,7 @@ async function compactRoot(
     await rm(staging, { recursive: true, force: true });
   }
 
+  const after = record.entriesNow();
   return createCompactionPass({
     ledger,
     dryRun: policy.dry_run,
@@ -133,9 +136,9 @@ async function compactRoot(
     recovered: changes.recovered,
     idleOutcome: nameIdleOutcome(chosen),
     periods: createPeriodsTaken({
-      before, after: record.entriesNow(), expiredYears: expiry.expiredYears, setAsidePaths: changes.setAsidePaths,
-      marks: record.marks,
+      before, after, expiredYears: expiry.expiredYears, setAsidePaths: changes.setAsidePaths, marks: record.marks,
     }),
+    treeEntries: policy.dry_run ? dryRunEntries : after,
   });
 }
 
@@ -168,7 +171,9 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
     passes.push(pass);
     if (passHasMoreToDo(pass)) break;
   }
-  return mergeRootPasses(passes);
+  const merged = mergeRootPasses(passes);
+  // A root left for a later wake was never read, so the ledger's total is not known.
+  return passes.length < policy.state_roots.length ? { ...merged, stored_bytes: null } : merged;
 }
 
 export const COMPACTION_TASK: ServedTask = { kind: "compaction", run: runCompaction, ownedLedgers: [] };

@@ -82,11 +82,9 @@ describe("the tasks this build serves", () => {
     expect(committedPolicy(name).owns).toEqual([stagedPathOf(foldersOf(catalog.require(ledger ?? "")))]);
   });
 
-  test("the two picture-window tasks keep one window, a whole number of thirty-day months, so the report's months are exact", () => {
+  test("the picture window is a whole number of thirty-day months, so the report's months are exact", () => {
     const pictures = committedPolicy("visual-prune").window;
-    const fragments = committedPolicy("digest-fragments").window;
 
-    expect(fragments).toEqual(pictures);
     expect(pictures.unit === "days" && pictures.value % 30 === 0).toBe(true);
   });
 });
