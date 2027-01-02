@@ -8,7 +8,7 @@ import { serializeCompactIndex } from "@idhazh/ledger-file-writer";
 import { daysFromTo, daysOfMonth } from "../src/name-utc-periods";
 import { removeCheckouts } from "./make-checkout";
 import { dataOf } from "./record-gardener-events";
-import { makeCompactionCheckout as checkout, wakeCompaction as wake } from "./wake-compaction";
+import { makeCompactionCheckout as checkout, sizeNamedFiles, wakeCompaction as wake } from "./wake-compaction";
 import { buildRecordRow, fileHostCapture, fileHostYear, fileRecord, packRecord, writeIndex } from "./write-gardener-record";
 
 // A wake on 2026-09-27 may close July, so a cap wide enough packs every due day of the ledger's first wake.
@@ -295,6 +295,7 @@ describe("the steps of a wake, years first, then months, then days", () => {
   ])("a dry run of a wake %s reports what the live wake then does, and changes no file", async (_what, plant) => {
     const { root, knobs, context, files, made, did } = await plant();
     const before = await Promise.all(files.map(path => readFile(at(root, path))));
+    const standing = await sizeNamedFiles(root);
 
     const dry = await wake(root, { ...knobs, dry_run: true }, context);
 
@@ -302,7 +303,9 @@ describe("the steps of a wake, years first, then months, then days", () => {
     expect(present(root, made)).toEqual(made.map(() => false));
     const live = await wake(root, knobs, context);
     expect(live.pass).toMatchObject(did);
-    expect(dry.pass).toEqual({ ...live.pass, dry_run: true });
+    // A dry run leaves the tree as it was, so it records the size the tree holds now, not the size the live wake leaves.
+    expect(dry.pass).toEqual({ ...live.pass, dry_run: true, stored_bytes: standing });
+    expect(live.pass.stored_bytes).toBe(await sizeNamedFiles(root));
     expect(present(root, made)).toEqual(made.map(() => true));
   });
 

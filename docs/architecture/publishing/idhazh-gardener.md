@@ -476,6 +476,19 @@ working and began to publish. A slow push is therefore never read as a slow task
 Each row also carries `downloaded_bytes`, what the shard's tasks downloaded, and
 an empty `cone_bytes` ([above](#what-a-shard-downloads)).
 
+**A compaction's row also says how big its ledger's compact files are.**
+`stored_bytes` adds up the sizes of the data files the ledger's daily, monthly
+and yearly compact indexes name in the tree the commit leaves, so storage growth
+can be charted; raw files not yet packed are not counted. The sizes come from
+the indexes the pass already holds: it reads, lists and downloads nothing more
+for them. A pass that stopped part way through its periods still records the
+total, and a ledger with no compact file records 0. A dry run commits nothing,
+so it records the files as they stand, a rebuilt index's included. The cell is
+empty on the row of any other task and of the history job, and on a compaction
+that could not total them: one an error ended, one whose indexes did not fit the
+download budget, or a trial compaction that left a root for a later wake. A row
+written before 2027-01-01 has none.
+
 **A row says why its pass stopped, and what it recovered instead of stopping.**
 Every error a task meets is read once for what it means, from its type, status
 code and the closed temporary-refusal header signals on a 403, and never from

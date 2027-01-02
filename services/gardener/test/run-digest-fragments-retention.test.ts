@@ -10,10 +10,11 @@ import { runCommittedTask } from "./build-committed-task-run";
 afterAll(removeCheckouts);
 
 const TODAY = "2027-11-15";
-// The committed window is 390 days of whole days, counted back from the wake: the day it names is the first one kept.
-const FIRST_KEPT = addUtcDays(TODAY, -390);
+// The committed window keeps today and the 5 days before it: the day it names is the first one kept.
+const FIRST_KEPT = addUtcDays(TODAY, -5);
 
-const block = (day: string, run = "1"): string => `state/digest-fragments/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}/${day}-${run}.json`;
+const dayFolder = (day: string): string => `state/digest-fragments/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}`;
+const block = (day: string, run = "1"): string => `${dayFolder(day)}/${day}-${run}.json`;
 const held = (root: string, path: string): boolean => existsSync(join(root, ...path.split("/")));
 const PUBLISHED = "frontend/public/digest/2020/01/01/digest.json";
 
@@ -26,7 +27,7 @@ describe("a day past the window", () => {
 
     expect(pass.taken).toEqual(gone);
     expect(gone.map(path => held(root, path))).toEqual([false, false]);
-    expect(held(root, "state/digest-fragments/2026/10/20")).toBe(false);
+    expect(held(root, dayFolder(addUtcDays(FIRST_KEPT, -1)))).toBe(false);
     expect([held(root, block(FIRST_KEPT)), held(root, PUBLISHED)]).toEqual([true, true]);
   });
 
@@ -43,7 +44,7 @@ describe("a day past the window", () => {
     const oldDay = addUtcDays(FIRST_KEPT, -400);
     const root = await makeCheckout({ [block(oldDay)]: "{}\n" });
 
-    const { pass } = await runCommittedTask("digest-fragments", root, { today: TODAY, periodRange: [oldDay, oldDay] });
+    const { pass } = await runCommittedTask("digest-fragments", root, { today: TODAY, periodRange: [oldDay, oldDay], changes: { dry_run: true } });
 
     expect([pass.dry_run, pass.taken, pass.bytes_freed, held(root, block(oldDay))]).toEqual([true, [block(oldDay)], 3, true]);
   });

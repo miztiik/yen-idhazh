@@ -68,7 +68,7 @@ describe("a set that breaks one rule", () => {
     ["compact-content-similarity-judge-holdout-pairs", "window-under-reader-days",
       { "compact-content-similarity-judge-holdout-pairs": compaction("holdout-pairs", { monthly_window: months(1) }) }],
     ["compact-feed-health", "window-under-console-read", { "compact-feed-health": compaction("feed-health", { monthly_window: months(12) }) }],
-    ["digest-fragments", "picture-window-not-stated", { "digest-fragments": owning("state/fragments", days(389)) }],
+    ["visual-prune", "picture-window-not-stated", { "visual-prune": owning("frontend/public/digest", days(389)) }],
     ["old-runs", "collection-misnamed", { "old-runs": buildDeclaration("collection") }],
     ["compact-gardeners", "compaction-misnamed", { "compact-gardeners": compaction("gardener") }],
     ["compact-pair-verdicts", "compaction-misnamed", { "compact-pair-verdicts": nested("pair-verdicts", "content-similarity-judge/pair-verdicts") }],
@@ -102,7 +102,8 @@ test("a set on every boundary is accepted", () => {
     // 36 months expire after at least 36 * 28 = 1008 days, over the published reader's 730.
     "compact-published": yearPacked("published", 36),
     "compact-trial-gardener": trial(),
-    "digest-fragments": owning("state/fragments", days(390)),
+    "digest-fragments": owning("state/fragments", days(5)),
+    "visual-prune": owning("frontend/public/digest", days(390)),
     "compact-feed-health": compaction("feed-health", { monthly_window: months(13) }),
     "old-seen": owning("state/seen", days(90)),
     trials: owning("state/pipeline-tests/scratch", days(45)),
@@ -114,7 +115,7 @@ test.each<[string, Record<string, Declaration>, Partial<DeclarationFacts>]>([
   ["compact-counterfactual-scores", { "compact-counterfactual-scores": compaction("counterfactual-scores", { monthly_window: months(2) }) }, LONG_LENS],
   ["compact-feed-health", { "compact-feed-health": compaction("feed-health", { monthly_window: months(13) }) }, {}],
   ["compact-published", { "compact-published": yearPacked("published") }, publishedReader(-1)],
-  ["digest-fragments", { "digest-fragments": owning("state/fragments", { unit: "forever" }) },
+  ["visual-prune", { "visual-prune": owning("frontend/public/digest", { unit: "forever" }) },
     { app: { ...FACTS.app, retention: { image_months: -1 } } }],
 ])("%s on its own boundary is accepted", (_name, tasks, changes) => {
   expect(refusalOf(tasks, changes)).toBeNull();

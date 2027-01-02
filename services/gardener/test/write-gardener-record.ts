@@ -7,6 +7,7 @@ import {
 import type { CollectionPruneRow } from "@idhazh/common-contracts";
 import { createUnitId, hostFingerprintAdmission, persistLedger, readStoredLedgerFile, serializeCompactIndex } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-writer";
+import { z } from "zod";
 import { addUtcDays } from "../src/name-utc-periods";
 
 const REGISTRATION: LedgerRegistration = { name: "gardener", family: "gardener", grain: "raw-and-compact", lifecycle_status: "active", prefix: ["gardener"] };
@@ -34,7 +35,7 @@ export function buildRecordRow(on: string, cells: RecordCells = {}, run = 1): Co
   });
 }
 
-function writerOf(row: CollectionPruneRow) {
+function writerOf(row: Pick<CollectionPruneRow, "run_id" | "attempt" | "job" | "shard">) {
   return {
     run_id: row.run_id, attempt: row.attempt, job: row.job, pipeline_name: null, task_name: null, shard: row.shard,
     producer: "gardener.runner", git_sha: GIT_SHA,
@@ -59,6 +60,23 @@ export async function fileRecord(
   });
   const [file] = result.files;
   if (result.status !== "written" || file === undefined) throw new Error("the record was not written");
+  return `state/${file.path}`;
+}
+
+// The row layout files held before `stored_bytes`, under the stamp that wrote them.
+const BEFORE_STORED_BYTES = {
+  schema: z.strictObject(CollectionPruneRowSchema.shape).omit({ stored_bytes: true }), schemaVersion: "2026-10-09",
+} as const;
+
+/** File one row as it was filed before `stored_bytes` existed: without that column, under the stamp of that time. */
+export async function fileRecordBeforeStoredBytes(root: string, on: string): Promise<string> {
+  const { stored_bytes: _absent, ...row } = buildRecordRow(on, { version: BEFORE_STORED_BYTES.schemaVersion });
+  const result = await persistLedger({
+    ledger: "gardener", rowContract: BEFORE_STORED_BYTES, outputRoot: join(root, "state"), registryEntry: REGISTRATION,
+    ledgerSettings: SETTINGS, writerContext: writerOf(row), period: { tier: "raw", covers: on }, rows: [row],
+  });
+  const [file] = result.files;
+  if (result.status !== "written" || file === undefined) throw new Error("the older record was not written");
   return `state/${file.path}`;
 }
 
