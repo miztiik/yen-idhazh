@@ -2,14 +2,14 @@
 import { z } from "zod";
 import {
   AccountingDaySchema, CORPUS_VERSION, CorpusFaultReasonSchema, CountSchema, PositiveCountSchema,
-  RecordedInstantSchema, Sha256Schema as SharedSha256Schema,
+  RecordedInstantSchema, Sha256Schema as SharedSha256Schema, corpusAgeCells,
 } from "@idhazh/common-contracts";
 import type { CorpusFaultReason } from "@idhazh/common-contracts";
 import { ApiHostStartupSchema, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 
 // The stamp lives in common-contracts; corpus callers keep importing it beside these contracts.
 export { CORPUS_VERSION };
-export const CORPUS_SEAL_VERSION = "2026-12-30";
+export const CORPUS_SEAL_VERSION = "2027-01-01";
 export const CORPUS_JOB = "harvest-corpus";
 export const CORPUS_PUSH_RETRY_PATH = "config/push-retry.json";
 const metadata = {
@@ -114,6 +114,7 @@ export const CorpusObservationSchema = z.strictObject({
   extract_failed_items: CountSchema.nullable().default(null),
   quality_rejected_items: CountSchema.nullable().default(null),
   truncated_candidates: CountSchema.nullable().default(null),
+  ...corpusAgeCells,
 }).superRefine((value, ctx) => {
   const invalid = (message: string) => ctx.addIssue({ code: "custom", message });
   const { rows_before: before, rows_after: after, new_rows: added, evicted_rows: evicted } = value;
@@ -149,7 +150,10 @@ export const CorpusSealSchema = z.strictObject({
 }).meta({
   version: CORPUS_SEAL_VERSION,
   readCompatibility: "Current invocation only; historical seals are not replayed.",
-  changelog: [{ version: CORPUS_SEAL_VERSION, change: "Name staged files instead of storing content digests." }],
+  changelog: [
+    { version: CORPUS_SEAL_VERSION, change: "Carry the corpus age in the observation.", why: "The receipt stores it." },
+    { version: "2026-12-30", change: "Name staged files instead of storing content digests." },
+  ],
 });
 export type CorpusSeal = z.infer<typeof CorpusSealSchema>;
 

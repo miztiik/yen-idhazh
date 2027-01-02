@@ -6,6 +6,7 @@ import { rotateCorpusArticles } from "../src/rotate-corpus-articles";
 import type { RollingCandidate } from "../src/rotate-corpus-articles";
 import { namedCorpusPart, readRollingCorpus } from "../src/read-rolling-corpus";
 import { packRollingCorpus } from "../src/pack-rolling-corpus";
+import { summarizeCorpusAge } from "../src/describe-corpus-snapshot";
 
 const signal = new AbortController().signal;
 const now = "2026-12-30T00:00:00Z";
@@ -19,6 +20,15 @@ const resident = (text: string, admitted_at = "2026-12-12T00:00:00Z"):
 const candidate = (text: string, substanceWords = 130, publisher_id = "rare"): RollingCandidate => ({
   row: { text, url_key: null, captured_at: now, publisher_id, truncated: false, substance_score: 1 },
   substanceWords,
+});
+
+test("the age summary reads five points in days since each article joined", () => {
+  const rows = ["2026-12-30T00:00:00Z", "2026-12-28T00:00:00Z", "2026-12-20T00:00:00Z", "2026-12-29T12:00:00Z"]
+    .map((admitted, index) => resident(`story ${index}`, admitted));
+  expect(summarizeCorpusAge(rows, now)).toEqual({
+    age_days_min: 0, age_days_p25: 0.4, age_days_median: 1.3, age_days_p75: 4, age_days_max: 10,
+  });
+  expect(summarizeCorpusAge([], now).age_days_median).toBeNull();
 });
 
 test("a full corpus admits a good article mid-month and gives an underrepresented publisher a tied slot", () => {

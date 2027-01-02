@@ -104,6 +104,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/operations': [
 		'GardenerActivity.svelte', 'GardenerDayReceipt.svelte', 'GardenerHorizon.svelte', 'GardenerMark.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
+		'CorpusAgeChart.svelte', 'CorpusCadencePlot.svelte', 'CorpusFlowPlot.svelte', 'CorpusHeadlines.svelte', 'CorpusRunsPanel.svelte',
+		'corpus-charts.ts', 'corpus-day-ages.ts', 'corpus-day-flow.ts', 'corpus-run-rows.ts',
 		'gardener-activity.ts', 'gardener-reports.ts', 'layout-gardener-attempts.ts', 'live-telemetry.ts', 'operation-reads.svelte.ts', 'pages-publication.ts', 'status-block-rules.ts', 'tabs.ts'
 	],
 	'src/lib/console/model': [

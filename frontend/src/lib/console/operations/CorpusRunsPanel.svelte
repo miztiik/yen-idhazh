@@ -16,6 +16,7 @@
 	import { numberFormatter } from '$lib/number-format';
 	import { useNumberFormat } from '$lib/number-format-context';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
+	import CorpusAgeChart from './CorpusAgeChart.svelte';
 	import CorpusCadencePlot from './CorpusCadencePlot.svelte';
 	import CorpusFlowPlot from './CorpusFlowPlot.svelte';
 	import CorpusHeadlines from './CorpusHeadlines.svelte';
@@ -25,6 +26,7 @@
 		deriveCorpusView,
 		type CorpusSelection
 	} from './corpus-charts';
+	import { corpusDayAges } from './corpus-day-ages';
 	import { corpusDayFlow } from './corpus-day-flow';
 	import {
 		corpusBucketOf,
@@ -44,7 +46,7 @@
 		viewport: TimeWindow | null;
 		days: number;
 		knobs: ConsoleConfig;
-		chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
+		chart: ChartConfig;
 		rules: OperationsBlockRules;
 		reading: OperationReading;
 		confirmed: OperationReading;
@@ -111,6 +113,7 @@
 	// Re-read when the window moves at UTC midnight.
 	const todayUtc = $derived(viewport === null ? null : new Date().toISOString().slice(0, 10));
 	const dayFlow = $derived(corpusDayFlow(parsed.runs, calendar, daySelection.active?.day ?? null, todayUtc));
+	const ages = $derived(corpusDayAges(parsed.runs, calendar));
 	const latestRun = $derived(view.runsInWindow.at(-1) ?? null);
 	const span = $derived(days === 1 ? 'today' : `in these ${days} days`);
 	// The question this chart answers at a glance: did every removed article make way for a new one?
@@ -195,7 +198,7 @@
 		class="corpus-panel"
 		data-corpus-state={panelState}
 		data-readout-fetched
-		data-panel-question="Is the harvester running, what came in and went out, is every removed article replaced, and how full is the corpus?"
+		data-panel-question="Is the harvester running, what came in and went out, is every removed article replaced, how full is the corpus and how old are its articles?"
 		data-model-rule-name="corpus-harvester"
 		data-model-rule="no"
 		data-model-rule-none="These are stored article counts and harvest outcomes, not model setting changes."
@@ -346,6 +349,21 @@
 						{#if view.hasUncounted}<li><i class="sw-dash" aria-hidden="true"></i> Not counted</li>{/if}
 					</ul>
 				</div>
+			</article>
+		</div>
+
+		<!-- Band 3: how old the held articles were at each day's end -->
+		<div class="band">
+			<article class="subcard" data-corpus-age-card>
+				<header class="card-head">
+					<h3>Article age</h3>
+					<span class="card-sub">Days since joining, at the end of each UTC day</span>
+				</header>
+				{#if ages.length > 0}
+					<CorpusAgeChart {ages} days={calendar} targetDays={corpusConfig.residence_days} {chart} {formatInt} />
+				{:else if panelState !== 'loading'}
+					<p class="empty-plot">Article ages appear once a harvest records them.</p>
+				{/if}
 			</article>
 		</div>
 

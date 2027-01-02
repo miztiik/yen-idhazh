@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -83,7 +83,9 @@ counts or monthly replacement policy. See
 Counts and bytes remain null unless verified; known counts balance as
 `rows_after = rows_before + new_rows - evicted_rows`. Truncation counts eligible
 bodies, not extraction failures. Month progress belongs to the unchanged or
-landed snapshot's own month, never a relabelled current month.
+landed snapshot's own month, never a relabelled current month. The five age
+cells give the held articles' days since admission, and are empty on older rows
+and when the corpus was not read.
 
 The five planner ledgers are declared, read, written and file-validated by
 TypeScript. Python has no planner row or stage model. The Gardener's compaction

@@ -97,6 +97,7 @@ export { VisualAttemptRowContract } from "./schemas/visual-attempt-row.schema";
 export * from "./schemas/run-shards-row.schema";
 export * from "./schemas/selected-top-story-row.schema";
 export * from "./schemas/selection-run-row.schema";
+export * from "./schemas/corpus-age.schema";
 export * from "./schemas/corpus-vocabulary.schema";
 export * from "./schemas/source-health-view.schema";
 export * from "./schemas/harvest-corpus-run-row.schema";

@@ -176,6 +176,12 @@ corpus base still matches. A competing corpus edit returns `corpus_changed`
 without applying the stale candidate; a receipt already present for the same
 attempt returns `unchanged`.
 
+Each receipt also records how old the held articles are after the run, in days
+since each joined: the youngest, the 25th percentile, the median, the 75th
+percentile and the oldest. A run that cannot read the corpus records none, and
+receipts written before ages were recorded read them as empty. The harvester
+computes them because the console reads receipts, never article files.
+
 This keeps article storage mutable while keeping each committed write
 verifiable. Operations reads the scalar receipt, and Gardener compacts receipts
 as Parquet. The receipt remains Snappy-compressed when raw and Zstandard-compressed

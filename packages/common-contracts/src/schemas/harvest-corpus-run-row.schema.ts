@@ -1,5 +1,6 @@
 /** Which fields does one stored harvest-corpus-runs ledger row hold? */
 import { z } from "zod";
+import { corpusAgeCells } from "./corpus-age.schema";
 import { CORPUS_VERSION, CorpusFaultReasonSchema } from "./corpus-vocabulary.schema";
 import { CountSchema, MonthStampSchema, PositiveCountSchema, RunIdSchema } from "./primitives";
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
@@ -7,10 +8,11 @@ import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.s
 const MonthSchema = MonthStampSchema
   .refine(value => AccountingDaySchema.safeParse(`${value}-01`).success, "Invalid UTC month");
 const PercentSchema = z.int().min(0).max(100);
+export const CORPUS_RECEIPT_VERSION = "2027-01-01" as const;
 
 // The cells repeat the producer's observation minus its private git_sha: a stored row changes only with its own stamp.
 const receiptSchema = z.strictObject({
-  version: z.literal(CORPUS_VERSION),
+  version: z.enum([CORPUS_VERSION, CORPUS_RECEIPT_VERSION]),
   run_id: RunIdSchema,
   attempt: PositiveCountSchema,
   digest_date: AccountingDaySchema,
@@ -40,8 +42,24 @@ const receiptSchema = z.strictObject({
   extract_failed_items: CountSchema.nullable().default(null),
   quality_rejected_items: CountSchema.nullable().default(null),
   truncated_candidates: CountSchema.nullable().default(null),
+  ...corpusAgeCells,
   date: AccountingDaySchema,
+}).meta({
+  version: CORPUS_RECEIPT_VERSION,
+  readCompatibility: "older stamps stay readable; a row without ages reads them as empty",
+  changelog: [
+    {
+      version: CORPUS_RECEIPT_VERSION,
+      change: "Add the corpus age in days at five points.",
+      why: "The console shows how old the stored articles are.",
+    },
+    {
+      version: CORPUS_VERSION,
+      change: "Declare one receipt per harvest attempt.",
+      why: "Keep each harvest outcome with its article counts.",
+    },
+  ],
 });
 export type CorpusReceiptRow = z.infer<typeof receiptSchema>;
 
-export const corpusReceiptContract = { schema: receiptSchema, schemaVersion: CORPUS_VERSION };
+export const corpusReceiptContract = { schema: receiptSchema, schemaVersion: CORPUS_RECEIPT_VERSION };
