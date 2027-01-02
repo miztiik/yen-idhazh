@@ -176,14 +176,16 @@ test.describe('Operations horizontal tab mapping', () => {
     });
 
     test('partitions every configured Operations panel cleanly across the tabs', () => {
-        const configured = ['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity', 'thinkle'];
+        const configured = ['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity',
+            'ledger-storage', 'ledger-ranking', 'thinkle'];
         const partitioned = OPERATIONS_TABS.flatMap((tab) => panelsForOperationsTab(configured, tab.id));
         expect(partitioned).toEqual(configured);
         expect(new Set(partitioned).size).toBe(configured.length);
         expect(panelsForOperationsTab(configured, 'publication')).toEqual(['pages-publication', 'live-telemetry']);
         expect(panelsForOperationsTab(configured, 'corpus')).toEqual(['corpus-harvester']);
         expect(panelsForOperationsTab(configured, 'council')).toEqual(['council-runs']);
-        expect(panelsForOperationsTab(configured, 'gardener')).toEqual(['gardener-activity']);
+        expect(panelsForOperationsTab(configured, 'gardener')).toEqual(
+            ['gardener-activity', 'ledger-storage', 'ledger-ranking']);
         expect(panelsForOperationsTab(configured, 'thinkle')).toEqual(['thinkle']);
     });
 });

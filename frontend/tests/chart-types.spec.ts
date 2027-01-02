@@ -189,6 +189,15 @@ test('a tooltip-only series sets the axis and the readout and draws nothing', ()
 	expect(geometry.readout.series.at(-1)?.values[0]).toBe('Max 900');
 });
 
+test('in a stack, a tooltip-only series is listed but neither drawn nor added', () => {
+	const part = (label: string, value: number, tooltipOnly = false): SeriesInput =>
+		({ label, token: '--chart-1', tooltipOnly, points: [{ date: '2026-09-01', value }] });
+	const geometry = dateSeries([part('Drawn', 3), part('Rest', 900, true)], { ...options, stacked: true })!;
+	expect(geometry.bars.map(({ label }) => label)).toEqual(['Drawn']);
+	expect(geometry.axis.domain[1]).toBeLessThan(900);
+	expect(geometry.readout.series.map(({ label, values }) => [label, values[0]])).toEqual([['Drawn', '3'], ['Rest', '900']]);
+});
+
 test('a dashed line has square ends, so its gaps are drawn', async () => {
 	const solid: SeriesInput = { label: 'Solid', token: '--chart-1', points: points.map(({ date, value }) => ({ date, value })) };
 	const geometry = dateSeries([solid, { ...solid, label: 'Dashed', token: '--chart-2', dash: '3 2' }], options);

@@ -17,7 +17,7 @@
 		name, label, width, density, onHover, onPick, onClear }: {
 		days: readonly string[];
 		summaries: readonly GardenerDaySummary[];
-		coarseByDay: ReadonlyMap<string, { monthlyCount: number; yearlyCount: number }>;
+		coarseByDay: ReadonlyMap<string, { monthlyCount: number; yearlyCount: number; squashCount: number }>;
 		hoverFacts: readonly ReadoutFacts[];
 		expectedShards: number;
 		chosen: number;
@@ -79,6 +79,7 @@
 		{ mark: 'recovered', label: 'Recovery', help: GARDENER_HELP_COPY.recovered, count: readable ? selectedCounts?.recovered ?? 0 : 0 },
 		{ mark: 'monthly', label: 'Monthly', help: GARDENER_HELP_COPY.monthly, count: selCoarse?.monthlyCount ?? 0 },
 		{ mark: 'yearly', label: 'Yearly', help: GARDENER_HELP_COPY.yearly, count: selCoarse?.yearlyCount ?? 0 },
+		{ mark: 'squash', label: 'Squash', help: GARDENER_HELP_COPY.squash, count: selCoarse?.squashCount ?? 0 },
 		{ mark: 'no-run', label: 'No run', help: GARDENER_HELP_COPY.noRun, count: sel?.state === 'no-run' ? 1 : 0 },
 		{ mark: 'awaiting', label: 'Awaiting data', help: GARDENER_HELP_COPY.awaiting, count: sel?.state === 'awaiting' ? 1 : 0 },
 		{ mark: 'unavailable', label: 'Unavailable', help: GARDENER_HELP_COPY.unavailable, count: sel?.state === 'unavailable' ? 1 : 0 }
@@ -204,6 +205,7 @@
 					<div class="rollup-slot" data-readout-at={day.at}>
 						{#if coarse && coarse.monthlyCount > 0}<GardenerMark kind="monthly" size={11} />{/if}
 						{#if coarse && coarse.yearlyCount > 0}<GardenerMark kind="yearly" size={11} />{/if}
+						{#if coarse && coarse.squashCount > 0}<GardenerMark kind="squash" size={12} />{/if}
 					</div>
 				{/each}
 			</div>

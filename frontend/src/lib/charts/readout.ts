@@ -41,7 +41,8 @@ export type SwatchMark =
 	| 'awaiting'
 	| 'unavailable'
 	| 'monthly'
-	| 'yearly';
+	| 'yearly'
+	| 'squash';
 
 /** A line that belongs to one column only, printed after that column's series:
  * a run of that day, or the day the summarizer's settings moved. */

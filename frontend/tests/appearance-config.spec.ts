@@ -77,7 +77,8 @@ test.describe('route-owned console configuration', () => {
 			{ id: 'judge-topics', title: 'Judge: Topic tree', panels: topics }
 		]);
 		expect(routes.judgement.judged).toEqual([...observations, ...guardrails, ...topics]);
-		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity', 'thinkle']);
+		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs',
+			'gardener-activity', 'ledger-storage', 'ledger-ranking', 'thinkle']);
 		expect(routes.thinkle.judged).toEqual(routes.thinkle.panel_groups.flatMap((group) => group.panels));
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',

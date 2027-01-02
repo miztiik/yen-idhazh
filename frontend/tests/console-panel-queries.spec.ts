@@ -44,6 +44,12 @@ import {
 } from '../src/lib/console/operations/gardener-reports';
 import { RecoveryNoteSchema, StopReasonSchema } from '../../packages/common-contracts/src/schemas/gardener-fault.schema';
 import { layoutGardenerAttempts } from '../src/lib/console/operations/layout-gardener-attempts';
+import { ledgerColours } from '../src/lib/console/operations/ledger-colours';
+import { compactionCoverage, compactionDays } from '../src/lib/console/operations/ledger-coverage';
+import { ledgerDeviations } from '../src/lib/console/operations/ledger-deviations';
+import {
+	countLedgers, growthRows, ledgerSeries, ledgersForView, namedShare, stackLayers, storageTotals
+} from '../src/lib/console/operations/ledger-storage';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
 import { corpusFlowParts, deriveCorpusView, itemRectX } from '../src/lib/console/operations/corpus-charts';
@@ -298,7 +304,7 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 		{ mark: 'complete', report: { shard: 1, task: 'compact-gardener', recovery: [] } }
 	]);
 	const hover = gardenerHoverFacts(outcomes.summaries, new Map([
-		['2026-11-19', { monthlyCount: 2, monthlyLabel: 'September 2026', yearlyCount: 1, yearlyLabel: '2025' }]
+		['2026-11-19', { monthlyCount: 2, monthlyLabel: 'September 2026', yearlyCount: 1, yearlyLabel: '2025', squashCount: 1 }]
 	]));
 	expect(hover[4]?.facts.map((fact) => ({ label: fact.label, swatchMark: fact.swatchMark }))).toEqual([
 		{ label: 'Tasks finished', swatchMark: 'complete' },
@@ -306,7 +312,8 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 		{ label: 'Shards reported', swatchMark: 'complete' },
 		{ label: 'Recovery', swatchMark: 'recovered' },
 		{ label: 'Monthly rollup', swatchMark: 'monthly' },
-		{ label: 'Yearly rollup', swatchMark: 'yearly' }
+		{ label: 'Yearly rollup', swatchMark: 'yearly' },
+		{ label: 'History squash', swatchMark: 'squash' }
 	]);
 	expect(orderedMatrixLayout(36, 5)).toEqual({ cols: 2, rows: 3, cellPx: 10, gapPx: 2, widthPx: 22 });
 	expect(orderedMatrixLayout(34, 12)).toEqual({ cols: 3, rows: 4, cellPx: 8, gapPx: 2, widthPx: 28 });
@@ -1175,4 +1182,79 @@ test('coalesceLedgerQueries propagates partial coverage, missing, and unreachabl
 	expect(await second.get('1')!.promise).toEqual({ state: 'unreachable', rows: [], at: '2026-11-11', fault: 'file-missing' });
 	expect(await second.get('2')!.promise).toEqual({ state: 'unreachable', rows: [], at: '2026-11-11', fault: 'file-missing' });
 	expect(attempt).toBe(2);
+});
+
+const storageRules = {
+	behindAfterDays: 3, growthMinBytes: 100, topShown: 2, stackSeries: 1, deviationSd: 1, deviationMinChanges: 3
+};
+const storageDays = ['2026-12-30', '2026-12-31', '2027-01-01'];
+const storageLedgers = ['a', 'b', 'c'].map((name) => ({ task: `compact-${name}`, ledger: name, label: name }));
+const compaction = (day: string, task: string, storedBytes: number | null, extra: Record<string, unknown> = {}) => ({
+	date: day, run_id: `${day}-1`, attempt: 1, job: 'run-tasks', shard: 0, task: `compact-${task}`, dry_run: false,
+	stopped_because: 'exhausted', work_ended_at: `${day}T01:00:00Z`, recovered: '[]', stored_bytes: storedBytes, ...extra
+});
+
+test('ledger storage keeps the latest reading of a day and ranks growth by percent', () => {
+	const { byDay } = gardenerReports([
+		compaction('2026-12-30', 'a', 2000), compaction('2026-12-30', 'b', 10000),
+		compaction('2026-12-31', 'a', 2000), compaction('2026-12-31', 'a', 5000, { attempt: 2, work_ended_at: '2026-12-31T02:00:00Z' }),
+		compaction('2027-01-01', 'a', 6000), compaction('2027-01-01', 'b', 11000), compaction('2027-01-01', 'c', null)
+	]);
+	const all = ledgerSeries(storageDays, byDay, storageLedgers);
+	expect(all.map(({ label, bytes }) => [label, bytes])).toEqual([['a', [2000, 5000, 6000]], ['b', [10000, null, 11000]]]);
+	const rows = growthRows(all, storageDays);
+	expect(ledgersForView(rows, 'growth', storageRules, false).map(({ row, magnitude }) => [row.label, magnitude])).toEqual([['a', 200], ['b', 10]]);
+	expect(ledgersForView(rows, 'size', storageRules, false).map(({ magnitude }) => magnitude)).toEqual([6000, 11000]);
+	const totals = storageTotals(all, storageDays);
+	expect(totals.map(({ value, partial }) => [value, partial])).toEqual([[12000, false], [5000, true], [17000, false]]);
+	const layers = stackLayers(all, storageDays, storageRules);
+	expect(layers.map(({ label, rest }) => [label, rest])).toEqual([['b', false], ['Other (1)', true]]);
+	expect(namedShare(layers, totals).map(({ value }) => value === null ? null : Math.round(value))).toEqual([83, null, 65]);
+	expect(compactionDays(storageDays, byDay, storageLedgers).map(({ compacted }) => compacted)).toEqual([2, 1, 3]);
+});
+
+test('test-run copies share one row, unread on a day one of them is missing', () => {
+	const { byDay } = gardenerReports([
+		compaction('2026-12-30', 'a', 2000), compaction('2026-12-30', 'trial-a', 10),
+		compaction('2026-12-31', 'a', 2000), compaction('2026-12-31', 'trial-a', 20), compaction('2026-12-31', 'trial-b', 5),
+		compaction('2027-01-01', 'a', 2000), compaction('2027-01-01', 'trial-a', 30)
+	]);
+	const all = ledgerSeries(storageDays, byDay, storageLedgers);
+	expect(all.map(({ label, bytes }) => [label, bytes])).toEqual([['a', [2000, 2000, 2000]], ['test runs', [10, 25, null]]]);
+	expect(countLedgers(all)).toEqual({ ledgers: 1, andTests: ' and test runs' });
+});
+
+test('a ledger day far from its usual growth is marked up or down', () => {
+	const marked = (bytes: (number | null)[]) => ledgerDeviations(bytes, 1, 3).map((found) => found?.side ?? null);
+	expect(marked([100, 110, 121, 242, 266])).toEqual([null, null, null, 'high', null]);
+	expect(marked([100, 110, 121, 121, 133])).toEqual([null, null, null, 'low', null]);
+	// Even growth, a gap and too few days mark nothing.
+	expect(marked([100, 110, 121, null, 133.1])).toEqual([null, null, null, null, null]);
+	expect(marked([100, 110, 300])).toEqual([null, null, null]);
+});
+
+test('a ledger keeps its size-rank colour in the growth list', () => {
+	const colours = ledgerColours(['d', 'a', 'e'], ['a', 'b', 'c']);
+	expect([...colours.values()]).toEqual(['--chart-segment-2', '--chart-segment-1', '--chart-segment-3']);
+});
+
+test('compaction coverage counts a failed, behind or unread ledger as not compacted', () => {
+	const { byDay } = gardenerReports([compaction('2027-01-01', 'a', 1, { stopped_because: 'failed', fault: 'raised' })]);
+	const packed = [
+		{ ledger: 'a', through: '2026-12-30', readable: true }, { ledger: 'b', through: '2026-12-28', readable: true },
+		{ ledger: 'c', through: null, readable: true }
+	];
+	const coverage = compactionCoverage(storageLedgers, packed, byDay, '2027-01-01', storageRules);
+	expect(coverage.entries.map(({ state, daysBehind }) => [state, daysBehind])).toEqual([['failed', null], ['behind', 1], ['empty', null]]);
+	expect([coverage.compacted, coverage.total]).toEqual([1, 3]);
+	// Every index missing reads like every index unreachable, so nothing was found to judge.
+	const blank = packed.map((entry) => ({ ...entry, through: null }));
+	expect([coverage.found, compactionCoverage(storageLedgers, blank, byDay, '2027-01-01', storageRules).found]).toEqual([true, false]);
+	// A ledger never compacted still counts, and says what its cleanup task does.
+	const cleanup = (task: string, extra: Record<string, unknown> = {}) => ({ ...compaction('2027-01-01', task, null, extra), task });
+	const others = ['d', 'e', 'f'].map((name) => ({ ledger: name, label: name }));
+	const all = compactionCoverage(storageLedgers, packed, gardenerReports([cleanup('d'), cleanup('e', { dry_run: true })]).byDay,
+		'2027-01-01', storageRules, others);
+	expect(all.entries.slice(3).map(({ state }) => state)).toEqual(['cleaned', 'dry-run', 'uncleaned']);
+	expect([all.compacted, all.total]).toEqual([2, 6]);
 });
