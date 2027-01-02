@@ -1,6 +1,6 @@
 # How a digest answer is written and checked
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-02
 
 Once [story choice](how-a-reader-asks-the-digest.md) has found candidate
 stories, how does a model in the reader's browser answer from them, and how is
@@ -88,12 +88,13 @@ the question is not scored again.
 Up to the device's `stories` are kept from those reaching `rerank.keep_logit`
 against the question and scoring within `rerank.keep_margin` of the best, and,
 once any reaches the floor, from those a search scores at
-`rerank.search_keep_logit` or more. Each story ranks at its best score, a
-search's less `rerank.search_discount`. They are taken one at a time by maximal
-marginal relevance: each is the one that answers best while adding what the
-chosen ones do not say (`rerank.mmr_lambda`, the share given to relevance; the
-rest penalises words shared with a chosen story). So a second report of an event
-is read when it adds a reason or a reaction, and left out when it only repeats.
+`rerank.search_keep_logit` or more and the question scores it at least
+`rerank.search_veto_logit`. Each story ranks at its best score, a search's less
+`rerank.search_discount`. They are taken one at a time by maximal marginal
+relevance: each is the one that answers best while adding what the chosen ones
+do not say (`rerank.mmr_lambda`, the share given to relevance; the rest
+penalises words shared with a chosen story). So a second report of an event is
+read when it adds a reason or a reaction, and left out when it only repeats.
 Stories only a search admits take at most `rerank.search_share` of the places,
 rounded up. While a story from the window answers the question, stories from
 before it take at most `rerank.older_share`; when none does, they are all the
@@ -262,7 +263,7 @@ declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declar
 | `intent` | on, no reasoning, started with "Intent:"; 128 tokens, 3 searches of 12 words; question 20 words, 200 characters, share 0.6, 3 new words | The planning call: its rules, examples and guards, and the words that decide a question's type |
 | `retrieve.candidates`, `retrieve.background_candidates`, `retrieve.similarity_floor` | 40, 0, 0.2 | Stories handed to the reranker from the window and from before it, and the least similar one by meaning |
 | `rerank.enabled`, `rerank.keep_logit`, `rerank.keep_margin`, `rerank.weak_stories`, `rerank.mmr_lambda` | true, -5, 8, 2, 0.8 | Reranking, the score below which a story is left out, how far below the best it may score, how many are listed when none reaches the floor, and the share of relevance against new content |
-| `rerank.search_keep_logit`, `rerank.search_discount` | 0, 1 | The score a story needs against a planned search to be read, and how much less that score counts in the ranking |
+| `rerank.search_keep_logit`, `rerank.search_veto_logit`, `rerank.search_discount` | 0, -10, 1 | The score a story needs against a planned search, the least question score that lets the search admit it, and how much less the search score counts in the ranking |
 | `rerank.search_share`, `rerank.older_share` | 0.25, 0.25 | The places stories only a search admits may take, and stories from before the window while a newer one answers |
 | `weak_reply` | "I don't know. None of the stories answer that." | What the chat says when no story reaches the floor |
 | `cite.min_share`, `cite.margin` | 0.5, 0.15 | When a sentence is re-cited from the stories' words |
@@ -306,6 +307,16 @@ When no story reached the floor, small models told so still answered, from
 memory or unrelated stories. So the chat says it does not know and lists the
 closest stories. The cost: a question the stories only partly answer, but score
 below the floor on, gets no answer.
+
+### A planned search cannot override the question
+
+A search about a shared name or a later development can match a story whose
+full question score says it is off topic. The share cap limits those stories but
+does not stop a strongly negative one taking a place. A search-only story must
+also pass a question-score veto. The question and search scores already exist,
+so the check adds no model call. The cost is that a useful background story just
+below the veto is excluded; the threshold is a config value so the production
+cases can move it.
 
 ### Entailment, not similarity
 

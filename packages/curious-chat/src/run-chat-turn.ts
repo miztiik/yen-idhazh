@@ -186,7 +186,7 @@ export async function runChatTurn(
       lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
       search: {
         queries: searches, keep: settings.rerank.search_keep_logit, discount: settings.rerank.search_discount,
-        share: settings.rerank.search_share,
+        veto: settings.rerank.search_veto_logit, share: settings.rerank.search_share,
       },
       older: { before: gathered.window?.from ?? null, share: settings.rerank.older_share },
       ...(signal ? { signal } : {}),

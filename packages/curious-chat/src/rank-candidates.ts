@@ -71,8 +71,9 @@ function pickDiverse<T extends Candidate>(
  * At most `keep` stories that reach `floor` and come within `margin` of the best, chosen for relevance
  * and for saying what the others do not; else the best `weakKeep`. Once a story answers the question,
  * one a search scores at `search.keep` is read too, ranked at that score less `search.discount`; such
- * stories take at most `search.share` of the places. While a newer story answers, stories from before
- * `older.before` take at most `older.share` of them. The stories the last answer cited
+ * stories must reach `search.veto` against the question and take at most `search.share` of the places.
+ * While a newer story answers, stories from before `older.before` take at most `older.share` of them.
+ * The stories the last answer cited
  * keep their place in at most half the slots, however the follow-up's words score them. Without a
  * reranker the retrieval order stands.
  */
@@ -87,7 +88,7 @@ export async function rankCandidates<T extends Candidate>(
     /** Words that say nothing, left out of the overlap between stories. */
     stop: ReadonlySet<string>;
     /** The model's searches beside the question. */
-    search?: { queries: readonly string[]; keep: number; discount: number; share?: number };
+    search?: { queries: readonly string[]; keep: number; veto: number; discount: number; share?: number };
     /** Stories published before this UTC day are background. */
     older?: { before: string | null; share: number };
     /** A reader's stop, which ends the scoring between batches. */
@@ -133,8 +134,11 @@ export async function rankCandidates<T extends Candidate>(
 
   const gated = unique.some(one => logit(one) >= floor);
   const near = Math.max(floor, ...unique.map(one => logit(one) - margin));
+  const searchAdmits = (one: T) => gated
+    && logit(one) >= (search?.veto ?? Number.NEGATIVE_INFINITY)
+    && searched(one) >= (search?.keep ?? Number.POSITIVE_INFINITY);
   const answering = unique.filter(one => !followed.includes(one)
-    && (logit(one) >= near || (gated && searched(one) >= (search?.keep ?? Number.POSITIVE_INFINITY))));
+    && (logit(one) >= near || searchAdmits(one)));
   // Relevance from 0 at the floor to 1 at the best story, so overlap weighs against a comparable scale.
   const span = Math.max(Number.EPSILON, ...answering.map(one => best(one) - floor));
   const held = new Map(unique.map(one => [one, contentStems(passageOf(one, charsMax), stop)]));

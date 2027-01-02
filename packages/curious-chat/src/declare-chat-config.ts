@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { LadderStep, ModelStrategy } from "./declare-chat-models";
 import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 
-export const CHAT_CONFIG_VERSION = "2026-12-31";
+export const CHAT_CONFIG_VERSION = "2027-01-02";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
@@ -179,6 +179,11 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-31",
   change: "Add browser.retry_next_model: a model that fails to load or answer hands the question to the next one.",
   why: "Phones are offered every model, and one that cannot run a model needs no extra tap to get an answer.",
+}, {
+  version: "2027-01-02",
+  change: "Add rerank.search_veto_logit: a search-only story below it against the question cannot be read.",
+  why: "A planned search could admit a story the question strongly rejected because the search shared one "
+    + "name or background term.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -314,6 +319,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
       "1 reads stories by relevance alone; lower favours one that says what the others do not."),
     search_keep_logit: z.number().describe(
       "Once one story answers the question, a story scoring this high against a search is read too."),
+    search_veto_logit: z.number().describe(
+      "A search cannot admit a story below this score against the question."),
     search_discount: z.number().nonnegative().describe(
       "Taken from a search's logit before it ranks a story beside the question's own."),
     search_share: Share.describe("The most places stories only a search admitted may take."),

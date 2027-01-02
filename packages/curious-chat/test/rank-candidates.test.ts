@@ -66,7 +66,8 @@ test("batches go in order of passage length and each score lands on its own stor
   // Ten stories, the longest first, so scoring takes two batches.
   const candidates = Array.from({ length: 10 }, (_, at) => candidate(`s${at}`, "x".repeat(100 - at * 9)));
   const ranked = await rank(candidates, {
-    stop: new Set(["the"]), search: { queries: ["clint eastwood alive the", "clint eastwood death"], keep: 0, discount: 1 },
+    stop: new Set(["the"]),
+    search: { queries: ["clint eastwood alive the", "clint eastwood death"], keep: 0, veto: -10, discount: 1 },
   }, byLength);
   // The question and one search, two batches each; the first search only repeats the question's words.
   expect(batches.map(batch => batch.length)).toEqual([8, 2, 8, 2]);
@@ -102,13 +103,13 @@ test("a story that only repeats another is read after one that says something ne
 
 test("searches and older stories take only their share of the places, older ones all when no newer answers", async () => {
   const scores: Record<string, Record<string, number>> = {
-    [EASTWOOD]: { a: 5, b: 4.5, c: 4, d: 3, x: -20, y: -20 }, films: { a: 0, b: 0, c: 0, d: 0, x: 3, y: 2 },
+    [EASTWOOD]: { a: 5, b: 4.5, c: 4, d: 3, x: -9, y: -9 }, films: { a: 0, b: 0, c: 0, d: 0, x: 3, y: 2 },
   };
   const both: Judges = {
     ...judges,
     relevance: async (query, passages) => passages.map(passage => scores[query]![passage.split(/[\s.]/u)[0]!]!),
   };
-  const search = { queries: ["films"], keep: 0, discount: 1, share: 0.25 };
+  const search = { queries: ["films"], keep: 0, veto: -10, discount: 1, share: 0.25 };
   const found = await rank(["a", "x", "y"].map(id => candidate(id)), { keep: 3, search }, both);
   expect(ids(found)).toEqual(["a", "x"]);
   const dated = (id: string, date: string) => ({ ...candidate(id), date });
@@ -120,17 +121,17 @@ test("searches and older stories take only their share of the places, older ones
   expect(ids(await rank(mixed.slice(0, 2), { keep: 3, older, lambda: 1 }, both))).toEqual(["a", "b"]);
 });
 
-test("a search reads a story the question misses, but only once a story answers the question", async () => {
+test("a search reads a weak story only when the question does not reject it strongly", async () => {
   const scores: Record<string, Record<string, number>> = {
-    [EASTWOOD]: { retold: 5, far: -20 }, "eastwood films": { retold: 1, far: 3 },
+    [EASTWOOD]: { retold: 5, near: -10, far: -20 }, "eastwood films": { retold: 1, near: 3, far: 4 },
   };
   const both: Judges = {
     ...judges,
     relevance: async (query, passages) => passages.map(passage => scores[query]![passage.split(/[\s.]/u)[0]!]!),
   };
-  const search = { queries: ["eastwood films"], keep: 0, discount: 1 };
-  const found = await rank([candidate("far"), candidate("retold")], { search }, both);
-  expect([ids(found), found.searchLogits!.get("2026-12-23/far")]).toEqual([["retold", "far"], 3]);
+  const search = { queries: ["eastwood films"], keep: 0, veto: -10, discount: 1 };
+  const found = await rank([candidate("far"), candidate("near"), candidate("retold")], { search }, both);
+  expect([ids(found), found.searchLogits!.get("2026-12-23/far")]).toEqual([["retold", "near"], 4]);
   // No story answers the question itself, so the searches add none.
   expect((await rank([candidate("far")], { search }, both)).weak).toBe(true);
 });
