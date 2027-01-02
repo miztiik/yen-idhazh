@@ -2,7 +2,7 @@
 import { constants } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { readDayMetricsLedger } from "../../../backend/digest-publication/src/read-day-metrics-ledger";
+import { readDayLedgerRows } from "../../../backend/digest-publication/src/read-day-ledger-rows";
 import { writeDigestCensus } from "../../../backend/digest-publication/src/write-digest-census";
 import { writeDigestEvaluations } from "../../../backend/digest-publication/src/write-digest-evaluations";
 import { materializeConsoleInputs } from "./materialize-console-inputs";
@@ -57,9 +57,9 @@ export async function stageDigestObservations(input: {
     stateRoot: join(snapshot.inputRoot, "state"), configRoot: input.configRoot,
     date: admission.selection.date,
   };
-  const healthRows = await readDayMetricsLedger({ ...ledgerInput, ledger: "item-health" });
+  const healthRows = await readDayLedgerRows({ ...ledgerInput, ledger: "item-health" });
   signal.throwIfAborted();
-  const scoreRows = await readDayMetricsLedger({ ...ledgerInput, ledger: "summary-quality-evals" });
+  const scoreRows = await readDayLedgerRows({ ...ledgerInput, ledger: "summary-quality-evals" });
   signal.throwIfAborted();
   const writes: PublisherWrite[] = paths.map(path => ({ kind: "add", path, sourcePath: path }));
   return {

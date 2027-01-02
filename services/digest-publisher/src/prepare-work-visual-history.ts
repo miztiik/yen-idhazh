@@ -6,7 +6,7 @@ import type { CompactIndex } from "@idhazh/common-contracts";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { DeliveryPathSchema } from "@idhazh/data-delivery";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
-import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
+import { readDayLedgerRows } from "@idhazh/digest-publication/day-ledger-rows";
 import type { PublisherBaseSnapshot } from "./publisher-base-snapshot";
 
 type Period = CompactIndex["period"];
@@ -100,7 +100,7 @@ export async function prepareWorkVisualHistory(input: {
   await mkdir(stateRoot, { recursive: true });
   const rows = [];
   for (const date of days) {
-    const result = await readDayMetricsLedger({
+    const result = await readDayLedgerRows({
       stateRoot, configRoot: join(input.snapshot.inputRoot, "config"), date, ledger: "item-health",
     });
     if (!result.complete || result.warnings.length !== 0) {

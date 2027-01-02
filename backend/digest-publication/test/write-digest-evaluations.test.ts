@@ -12,7 +12,7 @@ import { z } from "zod";
 import { buildEnvelopeMetadata } from "../../../packages/ledger-file-writer/src/parquet/envelope-footer";
 import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
 import { readDigestWorkerItems } from "../src/read-digest-worker-items";
-import { readDayMetricsLedger } from "../src/read-day-metrics-ledger";
+import { readDayLedgerRows } from "../src/read-day-ledger-rows";
 import { writeDigestEvaluations } from "../src/write-digest-evaluations";
 import { writeDigestCensus } from "../src/write-digest-census";
 import { DATE, RUN_ID, selectedArticle, selection, shard, workerPayloads } from "./read-worker-fixtures";
@@ -110,7 +110,7 @@ test("files admitted measurements and preserves the ledger's paused response", a
       ]);
       expect(readCensus.rows[0]!.row.machine_job).toBe("work");
       expect(readCensus.rows[2]!.row.code).toBe("not_attempted");
-      const settled = await readDayMetricsLedger({
+      const settled = await readDayLedgerRows({
         stateRoot: outputRoot, configRoot: join(import.meta.dir, "..", "..", "..", "config"),
         date: DATE, ledger: "item-health",
       });

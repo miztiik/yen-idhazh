@@ -6,7 +6,7 @@ import { serializeDayMetrics } from "../../../packages/common-contracts/src/sche
 import { RelPathSchema } from "../../../packages/common-contracts/src/schemas/primitives";
 import { regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { buildDayMetrics } from "./build-day-metrics";
-import { readDayMetricsLedger } from "./read-day-metrics-ledger";
+import { readDayLedgerRows } from "./read-day-ledger-rows";
 
 const registryProjection = z.object({
   families: z.array(z.object({
@@ -35,8 +35,8 @@ export async function prepareDayMetrics(input: {
     throw new Error("day-metrics ledger registration is invalid");
   }
   const [scores, health] = await Promise.all([
-    readDayMetricsLedger({ ...input, ledger: "summary-quality-evals" }),
-    readDayMetricsLedger({ ...input, ledger: "item-health" }),
+    readDayLedgerRows({ ...input, ledger: "summary-quality-evals" }),
+    readDayLedgerRows({ ...input, ledger: "item-health" }),
   ]);
   const record = buildDayMetrics({
     date: input.date, day: input.day, manifest: input.manifest,

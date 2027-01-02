@@ -5,23 +5,23 @@ import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health
 import { readOperatorLedgerDays } from "./read-operator-ledger";
 import type { OperatorLedgerWarning } from "./read-operator-ledger";
 
-export type DayMetricsLedger = "summary-quality-evals" | "item-health";
-type Warning = OperatorLedgerWarning & { ledger: DayMetricsLedger; date: string };
-export type DayMetricsLedgerRead<T> = { rows: T[]; complete: boolean; warnings: Warning[] };
+export type DayLedger = "summary-quality-evals" | "item-health";
+type Warning = OperatorLedgerWarning & { ledger: DayLedger; date: string };
+export type DayLedgerRead<T> = { rows: T[]; complete: boolean; warnings: Warning[] };
 
 /** Reads only the two registered families, three named indexes and the requested day or its compact period. */
-export async function readDayMetricsLedger(
+export async function readDayLedgerRows(
   input: { stateRoot: string; configRoot: string; date: string; ledger: "summary-quality-evals" },
-): Promise<DayMetricsLedgerRead<EvalRow>>;
-export async function readDayMetricsLedger(
+): Promise<DayLedgerRead<EvalRow>>;
+export async function readDayLedgerRows(
   input: { stateRoot: string; configRoot: string; date: string; ledger: "item-health" },
-): Promise<DayMetricsLedgerRead<ItemHealthRow>>;
-export async function readDayMetricsLedger(
-  input: { stateRoot: string; configRoot: string; date: string; ledger: DayMetricsLedger },
-): Promise<DayMetricsLedgerRead<EvalRow | ItemHealthRow>> {
+): Promise<DayLedgerRead<ItemHealthRow>>;
+export async function readDayLedgerRows(
+  input: { stateRoot: string; configRoot: string; date: string; ledger: DayLedger },
+): Promise<DayLedgerRead<EvalRow | ItemHealthRow>> {
   const { ledger } = input;
   if (ledger !== "summary-quality-evals" && ledger !== "item-health") {
-    throw new Error("unsupported day-metrics ledger");
+    throw new Error("unsupported day ledger");
   }
   const read = await readOperatorLedgerDays({
     stateRoot: input.stateRoot, configRoot: input.configRoot, ledger, dates: [input.date],
@@ -31,7 +31,7 @@ export async function readDayMetricsLedger(
       ledger, date: warning.date ?? input.date, path: warning.path, kind: warning.kind,
       ...(warning.cell === undefined ? {} : { cell: warning.cell }),
     };
-    writeEventLine({ event: "day-metrics-ledger-read", ...mapped });
+    writeEventLine({ event: "day-ledger-rows-read", ...mapped });
     return mapped;
   });
   return { rows: read.rows as (EvalRow | ItemHealthRow)[], complete: read.complete, warnings };
