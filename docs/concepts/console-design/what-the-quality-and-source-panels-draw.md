@@ -1,6 +1,6 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-02
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
@@ -183,9 +183,10 @@ the ones the block hides. Three marks a run keep both ends and lose the block.
 under one set of settings, so it is the smallest thing on this page that a
 change can be attributed to.
 
-**Nothing on the chart says what a summary should have been.** The model is asked
-for no length, so the chart draws no target line, no shaded band and no
-short-or-long verdict: it reports what came out, and the reader judges it.
+**Nothing on the chart says what a summary should have been.** The prompt asks
+each article for a length [set by its own size](../config/summary-length.md#what-the-prompt-states),
+so a run has no single target: the chart draws no target line, no shaded band and
+no short-or-long verdict. It reports what came out, and the reader judges it.
 
 ## Article input length separates extraction from summarizing
 

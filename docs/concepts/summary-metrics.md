@@ -1,6 +1,6 @@
 # Summary Metrics
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2027-01-02
 
 What a retained measurement says about a summary, an extraction or a run.
 
@@ -19,7 +19,7 @@ Table A
 | A1 | `compression` | Summary word count divided by full-source word count. This is a length ratio, not a confidence grade. |
 | A2 | `source_words_before_cap` | The extractor's full body count, or null when an old cut article's original length is unknowable. |
 | A3 | `source_words` | The same extractor counter after the cap. It cannot exceed a known pre-cap count. |
-| A4 | `summary_words` | The summary word count, using the retained word tokenizer. The model is asked for no length, so nothing grades this count against a target. |
+| A4 | `summary_words` | The summary word count, using the retained word tokenizer. The prompt [asks for a length](config/summary-length.md#what-the-prompt-states), but nothing grades this count against it. |
 | A5 | `score_ms` | The faithfulness scorer's elapsed milliseconds for this item, not the model's writing clock. Historical zeroes can mean unmeasured, not instant. |
 
 Digest Work composes the retained eval row. Assembly reads that row back
