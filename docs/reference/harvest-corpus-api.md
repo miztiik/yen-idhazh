@@ -117,11 +117,11 @@ or layout is refused, not reported as an assessed empty batch.
 
 ## Storage and compatibility
 
-`services/harvest-corpus/src/declare-rolling-corpus.ts` owns the JSONL row
-shape. It accepts the current scored row and the earlier named-slot row in
-the same file. The native reader accepts the older manifest and its named
-parts for cutover. The storage layout, slot packing and migration sequence
-are in
+`packages/common-contracts/src/schemas/rolling-corpus-row.schema.ts` declares
+the JSONL row shape, so a reader outside the harvester needs none of its code.
+It accepts the current scored row and the earlier named-slot row in the same
+file. The native reader accepts the older manifest and its named parts for
+cutover. The storage layout, slot packing and migration sequence are in
 [Maintaining the rolling article corpus](../architecture/harvest-corpus.md#storage).
 
 ## Bounds and outcomes

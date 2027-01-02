@@ -5,6 +5,7 @@ import {
   RecordedInstantSchema, Sha256Schema as SharedSha256Schema, corpusAgeCells,
 } from "@idhazh/common-contracts";
 import type { CorpusFaultReason } from "@idhazh/common-contracts";
+import { CorpusTextSchema } from "@idhazh/common-contracts/schemas/rolling-corpus-row";
 import { ApiHostStartupSchema, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 
 // The stamp lives in common-contracts; corpus callers keep importing it beside these contracts.
@@ -42,7 +43,7 @@ export const CorpusRowSchema = z.strictObject({
   version: z.literal(CORPUS_VERSION),
   url_key: Sha256Schema,
   captured_at: RecordedInstantSchema,
-  text: z.string().refine(value => value.trim().length > 0, "Corpus text must not be blank"),
+  text: CorpusTextSchema,
   truncated: z.boolean(),
 }).meta(metadata);
 export type CorpusRow = z.infer<typeof CorpusRowSchema>;

@@ -1,9 +1,8 @@
 /** Validate the selection, matrix and native preparation facts used to count Council work. */
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { RelPathSchema } from "@idhazh/common-contracts";
-import { ArtifactFileSchema, COUNCIL_DIRECTORY, COUNCIL_FILE_VERSION } from "@idhazh/model-guardrails/prepared-contracts";
-import { councilShardSlots, measureBytes, readCouncilFile } from "@idhazh/model-guardrails/prepared-files";
+import { ArtifactFileSchema, COUNCIL_FILE_VERSION, RelPathSchema } from "@idhazh/common-contracts";
+import { COUNCIL_DIRECTORY, councilShardSlots, measureBytes, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { readCouncilJson, readCouncilSelection } from "./load-council-cell";
 import { codePlace, errorName } from "./read-council-report-events";
 import { REPORT_BYTES, reportFile, reportText } from "./read-council-report-proof";

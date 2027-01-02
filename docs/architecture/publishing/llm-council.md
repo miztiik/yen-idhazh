@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -817,6 +817,8 @@ The Council caller owns selection, runner evidence and delivery. The compiled
 judge capabilities own the meaning of their inputs and rows. The venue's
 retained record names the judge by slug without including judge-specific
 metrics; publication still validates the actual row family and writer.
+The caller takes the venue's file helpers - named slots, bounded reads and byte
+proofs - from `services/serve-pipeline-apis`, never through a judge's package.
 
 Four layers - three of them the council's and one the tenant's - and which one a
 reading belongs to is decided by what the reading is ABOUT, never by what

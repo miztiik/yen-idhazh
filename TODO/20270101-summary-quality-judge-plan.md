@@ -59,7 +59,7 @@ Table E - rows
 
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | The council imports venue helpers from the venue, and the corpus row becomes shared | - | A | PENDING | - | - | - |
+| 1 | The council imports venue helpers from the venue, and the corpus row becomes shared | - | A | DONE | sq-row1 | - | row-1 |
 | 2 | A judge registers with the council in one place | 1 | B | PENDING | - | - | - |
 | 3 | The corpus keeps short, medium and long articles | - | A | PENDING | - | - | - |
 | 4 | The faithfulness ledger stops repeating facts | - | A | PENDING | - | - | - |
@@ -90,15 +90,15 @@ Table F - other open work in TODO/ on 2027-01-01
 - **Scope:** Council files import the venue helpers from `services/serve-pipeline-apis` instead of through a tenant package, and the corpus row schema moves to `common-contracts` for its second reader.
 - **Level:** 1.
 - **Tasks:**
-  - 1.1 Point the council files at `serve-pipeline-apis` for venue helpers.
+  - 1.1 Point the council files at `serve-pipeline-apis` for venue helpers; a tenant's own names, such as the Guardrails `verdict` slot, still come from the tenant.
   - 1.2 Move `RollingCorpusRowSchema` to `common-contracts`.
   - 1.3 Point `harvest-corpus` at it.
 - **Files touched:**
-  - tools/council-caller/src/admit-council-artifacts.ts
   - tools/council-caller/src/council-report-slots.ts
   - tools/council-caller/src/read-council-report-machine.ts
   - tools/council-caller/src/read-council-report-proof.ts
   - tools/council-caller/src/read-council-report-work.ts
+  - tools/council-caller/src/request-guardrails-worker.ts
   - tools/council-caller/src/retain-council-machine-evidence.ts
   - tools/council-caller/src/run-council-machine-task.ts
   - tools/council-caller/src/seal-council-report.ts
@@ -106,6 +106,9 @@ Table F - other open work in TODO/ on 2027-01-01
   - packages/common-contracts/package.json
   - services/harvest-corpus/src/declare-rolling-corpus.ts
   - services/harvest-corpus/src/declare-corpus-contracts.ts
+  - docs/architecture/contracts/schemas.md
+  - docs/architecture/publishing/llm-council.md
+  - docs/reference/harvest-corpus-api.md
   - search at dispatch: `git grep -n -e RollingCorpusRowSchema -e model-guardrails/prepared -- services tools packages`
 - **Acceptance gates:** local - the shared test selector ([run-the-gates](../docs/how-to/run-the-gates.md)); CI - full suite.
 - **Oracle:** no council file imports a venue helper from a tenant package, and the council and harvest tests pass unedited. Cannot settle what no test runs; `check-council-runtime` on CI covers loading.
