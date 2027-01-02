@@ -93,7 +93,8 @@ def load_judge_declarations(
     """Read only the council's two keys from each named judge file."""
     declarations: dict[str, JudgeDeclaration] = {}
     for name in council.judge_names:
-        path = config_dir / "judges" / f"{name}.json"
+        relative = council.declaration_path(name)
+        path = config_dir / relative
         try:
             raw = TypeAdapter(dict[str, object]).validate_python(
                 json.loads(path.read_text(encoding="utf-8"))
@@ -102,7 +103,7 @@ def load_judge_declarations(
                 {key: raw[key] for key in JudgeDeclaration.model_fields if key in raw}
             )
         except (OSError, ValidationError, json.JSONDecodeError) as error:
-            raise JudgeRefusalError(name, f"config/judges/{name}.json is refused") from error
+            raise JudgeRefusalError(name, f"config/{relative} is refused") from error
     return declarations
 
 

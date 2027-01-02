@@ -60,9 +60,10 @@ test("records verified companion identities while reading pinned settings from a
   });
   const sourceConfig = {
     "config/idhazh.json": app("source", false, 0.2),
-    "config/judges/example.json": "{\"runs_model\":false}",
+    "config/judges/example/own-declaration.json": "{\"runs_model\":false}",
     "config/ledgers.json": "{}",
-    "config/llm_council.json": "{\"judge_names\":[\"example\"]}",
+    "config/llm_council.json":
+      "{\"judge_names\":[\"example\"],\"declaration_paths\":{\"example\":\"judges/example/own-declaration.json\"}}",
     "config/models/source.json": JSON.stringify({ version: "2026-09-23", summarizer: {
       id: "source-model", repo, file, quantisation: "q4", companion_files: [legacyCompanion],
     } }),

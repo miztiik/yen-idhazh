@@ -4,6 +4,7 @@ import {
   CouncilInvocationSchema, CouncilReadyReceiptSchema, RelPathSchema, SlugSchema,
 } from "@idhazh/common-contracts";
 import type { CouncilCell } from "@idhazh/common-contracts";
+import { resolveJudgeDeclarationPath } from "@idhazh/common-contracts/resolve-judge-declaration-path";
 import { councilShardSlots, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { readCouncilSelection } from "./load-council-cell";
 import {
@@ -14,7 +15,8 @@ const MatrixCell = z.strictObject({
   tenant: SlugSchema, date: z.iso.date(), shard: z.int().nonnegative(), shards: z.int().positive(), runs_model: z.boolean(),
 }).refine(cell => cell.shard < cell.shards);
 const Roster = z.object({
-  judge_names: z.array(SlugSchema), shards: z.int().positive(), first_night: z.iso.date(),
+  judge_names: z.array(SlugSchema), declaration_paths: z.record(SlugSchema, z.string()).optional(),
+  shards: z.int().positive(), first_night: z.iso.date(),
   repair_dates_a_night: z.int().nonnegative(), repair_window_nights: z.int().nonnegative(),
 });
 const Declaration = z.object({ lifecycle_status: z.enum(["active", "paused", "retired"]), runs_model: z.boolean() });
@@ -51,8 +53,8 @@ export async function readIntegrityAdmission(root: string, env: NodeJS.ProcessEn
     throw new Error("Foreign Council selection");
   }
   const declaredNames = selection.mode === "scheduled" ? roster.judge_names : names;
-  const declarations = new Map(await Promise.all(declaredNames.map(async name =>
-    [name, Declaration.parse(await readControl(root, `config/judges/${name}.json`))] as const)));
+  const declarations = new Map(await Promise.all(declaredNames.map(async name => [name, Declaration.parse(
+    await readControl(root, `config/${resolveJudgeDeclarationPath(roster, name)}`))] as const)));
   if (selection.mode === "scheduled") {
     const anchor = Date.parse(selection.anchor_date);
     const floor = Math.max(Date.parse(roster.first_night), anchor - roster.repair_window_nights * DAY_MS);

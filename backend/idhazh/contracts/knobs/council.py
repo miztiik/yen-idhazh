@@ -6,9 +6,9 @@ import keyword
 from enum import UNIQUE, StrEnum, verify
 from pathlib import Path
 
-from pydantic import Field, PrivateAttr, TypeAdapter, field_validator
+from pydantic import Field, PrivateAttr, TypeAdapter, field_validator, model_validator
 
-from idhazh.contracts.base import DateStamp, Model, Slug, TaskName
+from idhazh.contracts.base import DateStamp, Model, RelPath, Slug, TaskName
 
 
 class CouncilTask(StrEnum):
@@ -79,9 +79,13 @@ class CouncilConfig(Model):
         """One registered judge's explicit declaration, or a refusal by name."""
         if name not in self.judge_names or name not in self._declarations:
             raise ValueError(
-                f"judge '{name}' has no loaded declaration in config/judges/{name}.json"
+                f"judge '{name}' has no loaded declaration in config/{self.declaration_path(name)}"
             )
         return self._declarations[name]
+
+    def declaration_path(self, name: str) -> str:
+        """Where one judge's declaration sits under config/."""
+        return self.declaration_paths.get(name, f"judges/{name}.json")
 
     def running(self) -> tuple[str, ...]:
         """The active judges, in registration order, before any code is imported."""
@@ -210,3 +214,22 @@ class CouncilConfig(Model):
                 raise JudgeRefusalError(name, f"judge_names lists judge '{name}' twice")
             seen.add(name)
         return names
+
+    declaration_paths: dict[Slug, RelPath] = Field(
+        default_factory=dict,
+        description=(
+            "Where a judge keeps its declaration under config/ when it is not "
+            "judges/<slug>.json. Only a judge in judge_names may be named, and only "
+            "with a path under judges/."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def require_registered_declaration_paths(self) -> CouncilConfig:
+        for name, path in self.declaration_paths.items():
+            if name not in self.judge_names or not path.startswith("judges/"):
+                raise ValueError(
+                    f"declaration_paths: '{name}' needs a judge_names entry "
+                    "and a path under judges/"
+                )
+        return self

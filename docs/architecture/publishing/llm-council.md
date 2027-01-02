@@ -405,7 +405,8 @@ and date floor. The encoder study's config loader validates the file as well.
 A judge registers with four entries:
 
 1. Its slug in `judge_names`.
-2. Its declaration, `config/judges/<slug>.json`.
+2. Its declaration, at `config/judges/<slug>.json` unless
+   [the roster names another path](#each-registered-judge-declares-whether-it-runs).
 3. Its worker name in `config/council-worker-routing.json`.
 4. One compiled entry in [the judge registry](../../../tools/council-caller/src/judges/register-council-judges.ts),
    written in a file of its own beside it.
@@ -441,7 +442,12 @@ file changes neither which judges run nor what work fits inside a night.
 
 ### Each registered judge declares whether it runs
 
-Every name has a file at `config/judges/<slug>.json`. The council validates only
+Every name has a declaration file, `config/judges/<slug>.json` by default. The
+optional `declaration_paths` map in `config/llm_council.json` gives a judge
+another relative path under `judges/`, such as a folder of its own. One
+resolver serves every reader of the roster; it refuses any other path, and any
+name `judge_names` lacks. A judge whose own package reads its file by a fixed
+path moves that package in the same change. The council validates only
 `lifecycle_status` and `runs_model` when reading the roster; both are required,
 with no default. An admitted model-running judge must also name a preset in
 `models_file`. That selection is validated before preparing work and bound to

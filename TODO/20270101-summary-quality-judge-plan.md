@@ -60,7 +60,7 @@ Table E - rows
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | The council imports venue helpers from the venue, and the corpus row becomes shared | - | A | DONE | sq-row1 | - | row-1 |
-| 2 | A judge registers with the council in one place | 1 | B | PENDING | - | - | - |
+| 2 | A judge registers with the council in one place | 1 | B | DONE | sq-row2 | - | row-2 |
 | 3 | The corpus keeps short, medium and long articles | - | A | DONE | sq-row3 | - | row-3 |
 | 4 | The faithfulness ledger stops repeating facts | - | A | PENDING | - | - | - |
 | 5 | Declare the rating ledger and its readers | - | A | PENDING | - | - | - |
@@ -137,9 +137,10 @@ Table H - rejected
   - 2.2 Replace every worker-name branch with a registry lookup.
   - 2.3 Move `applyJudgeServerOverrides` into `llama-serving`.
   - 2.4 Document how a judge registers.
-  - 2.5 In its own commit, let `llm_council.json` name a judge's declaration path (`declaration_paths`, default `judges/<name>.json`), resolved by one pure function.
+  - 2.5 In its own commit, let `llm_council.json` name a judge's declaration path (`declaration_paths`, default `judges/<name>.json`), resolved by one pure function. The Python config loader reads the same file, so it takes the same key under the same rules.
 - **Files touched:**
   - tools/council-caller/src/judges/register-council-judges.ts (new)
+  - tools/council-caller/src/judges/declare-council-judge.ts (new)
   - tools/council-caller/src/judges/run-content-similarity-judge.ts (new)
   - tools/council-caller/src/judges/run-model-guardrails-judge.ts (new)
   - tools/council-caller/src/load-council-tenants.ts
@@ -157,7 +158,17 @@ Table H - rejected
   - services/model-guardrails/src/apply-judge-server-overrides.ts (moves to services/llama-serving/src/)
   - services/model-guardrails/package.json
   - services/llama-serving/package.json
+  - services/model-guardrails/scripts/stage-guardrails-judge-cli.ts
+  - services/content-similarity-judge/src/capture-similarity-evaluation.ts
+  - services/content-similarity-judge/src/stage-canary-matrix-cli.ts
+  - services/content-similarity-judge/src/stage-judge-reasons-cli.ts
   - docs/architecture/publishing/llm-council.md
+  - docs/concepts/config/run-limits.md
+  - frontend/scripts/test-scope.ts
+  - frontend/scripts/tests/test-scope.test.mjs
+  - backend/idhazh/config.py
+  - backend/idhazh/contracts/knobs/council.py
+  - backend/tests/test_council_declaration_paths.py (new)
   - packages/common-contracts/src/resolve-judge-declaration-path.ts (new)
   - packages/common-contracts/test/resolve-judge-declaration-path.test.ts (new)
   - packages/common-contracts/package.json
@@ -166,6 +177,8 @@ Table H - rejected
   - tools/council-caller/src/read-council-report-work.ts
   - services/digest-publisher/src/read-digest-run-record-settings.ts
   - tools/check-config/src/checks/check-council.ts
+  - tools/council-caller/test/read-council-roster.test.ts (new)
+  - services/digest-publisher/test/read-digest-run-record-settings.test.ts
   - search at dispatch: `git grep -n -e COUNCIL_WORKERS -e TENANT_LEDGERS -e guardrails-api -e similarity-api -e applyJudgeServerOverrides -e llm_council.json -- tools services`
 - **Acceptance gates:** local - the shared test selector; CI - full suite, `check-council-runtime` on a cold runner included.
 - **Oracle:** the two hand-off tests and the failed-tenant, integrity-veto, ledger-refusal and planning tests pass unedited, and one before and after dry run of selection and matrix matches with timings masked; a judge with a declaration path resolves there, and a path outside `judges/` or a name missing from `judge_names` is refused. Cannot settle the next live night; read it after merge.

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { SlugSchema } from "@idhazh/common-contracts";
+import { resolveJudgeDeclarationPath } from "@idhazh/common-contracts/resolve-judge-declaration-path";
 import { LlamaModelsFileSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import type { AdmittedDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import type { DigestRunRecordSettings } from "../../../backend/digest-publication/src/build-digest-run-record";
@@ -21,7 +22,9 @@ const AppSettings = z.object({
     sample_rate: z.number().gt(0).max(1).default(1),
   }).prefault({}),
 });
-const CouncilSettings = z.object({ judge_names: z.array(SlugSchema) });
+const CouncilSettings = z.object({
+  judge_names: z.array(SlugSchema), declaration_paths: z.record(SlugSchema, z.string()).optional(),
+});
 
 export async function readDigestRunRecordSettings(input: {
   repository: string;
@@ -47,7 +50,9 @@ export async function readDigestRunRecordSettings(input: {
   const app = AppSettings.parse(JSON.parse(decode(files.get(APP_PATH)!)));
   const council = CouncilSettings.parse(JSON.parse(decode(files.get(COUNCIL_PATH)!)));
   const modelPath = `config/${app.models_file}`;
-  const additionalPaths = [modelPath, ...council.judge_names.map(name => `config/judges/${name}.json`)];
+  const additionalPaths = [
+    modelPath, ...council.judge_names.map(name => `config/${resolveJudgeDeclarationPath(council, name)}`),
+  ];
   checkNamedCount([...DIGEST_CONFIG_PATHS, ...additionalPaths], input.limits);
   for (const [path, bytes] of await readNamed(additionalPaths)) files.set(path, bytes);
   if ([...files.values()].reduce((total, bytes) => total + bytes.length, 0) > input.limits.maxTotalBytes) {
