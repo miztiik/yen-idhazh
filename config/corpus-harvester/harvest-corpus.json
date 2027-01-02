@@ -1,8 +1,10 @@
 {
-  "version": "2026-12-30",
+  "version": "2027-01-02",
   "dataset_root": "corpus/harvested-articles",
   "capacity_rows": 5000,
   "max_items_per_run": 100,
+  "length_band_words": [500, 1000],
+  "length_band_floor_share": 0.2,
   "max_request_bytes": 4096,
   "body_read_timeout_ms": 5000,
   "max_article_bytes": 16777216,

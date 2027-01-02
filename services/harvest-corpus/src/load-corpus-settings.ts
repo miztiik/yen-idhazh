@@ -6,7 +6,7 @@ import { PositiveCountSchema } from "@idhazh/common-contracts";
 import { CORPUS_DATASET_ROOT_PATTERN, CORPUS_SETTINGS_PATH } from "@idhazh/common-contracts/corpus-layout";
 
 export { CORPUS_SETTINGS_PATH };
-export const CORPUS_SETTINGS_VERSION = "2026-12-30" as const;
+export const CORPUS_SETTINGS_VERSION = "2027-01-02" as const;
 const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
 const BytesSchema = PositiveCountSchema.max(constants.MAX_LENGTH - 1);
 const TimeoutSchema = PositiveCountSchema.max(2 ** 31 - 1);
@@ -15,6 +15,11 @@ export const CorpusSettingsSchema = z.strictObject({
   dataset_root: z.string().regex(CORPUS_DATASET_ROOT_PATTERN),
   capacity_rows: PositiveCountSchema,
   max_items_per_run: PositiveCountSchema,
+  /** The last source word count of a short article, then of a medium one; unset means no buckets. */
+  length_band_words: z.tuple([PositiveCountSchema, PositiveCountSchema])
+    .refine(([short, medium]) => short < medium, "The short edge must be below the medium edge").optional(),
+  /** Each of the three buckets keeps at least this share of capacity. */
+  length_band_floor_share: z.number().min(0).max(1 / 3).default(0.2),
   max_request_bytes: BytesSchema,
   body_read_timeout_ms: TimeoutSchema,
   max_article_bytes: BytesSchema,
@@ -41,7 +46,8 @@ export const CorpusSettingsSchema = z.strictObject({
   version: CORPUS_SETTINGS_VERSION,
   readCompatibility: "Current checkout settings; old corpus and Parquet receipts stay readable.",
   changelog: [
-    { version: CORPUS_SETTINGS_VERSION, change: "Replace monthly selection with rolling residence, headroom and named slots." },
+    { version: CORPUS_SETTINGS_VERSION, change: "Add source-length bucket edges and a floor share.", why: "Longer articles crowded out short ones." },
+    { version: "2026-12-30", change: "Replace monthly selection with rolling residence, headroom and named slots." },
     { version: "2026-12-08", change: "Declare the committed corpus directory and article selection controls." },
     { version: "2026-12-06", change: "Declare corpus harvest resource and logging bounds." },
   ],

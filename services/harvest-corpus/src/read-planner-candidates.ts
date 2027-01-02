@@ -2,10 +2,25 @@
 import { readDigestSelection } from "@idhazh/common-contracts";
 import { CorpusFault } from "./declare-corpus-contracts";
 import type { CorpusStartup } from "./declare-corpus-contracts";
+import { findLengthBand } from "./find-length-band";
+import type { LengthBandEdges } from "./find-length-band";
 import type { CorpusSettings } from "./load-corpus-settings";
 import { readBoundedFile } from "./read-corpus-snapshot";
 import type { SavedArticleIntake } from "./read-saved-articles";
 import { resolvePrivatePath } from "./write-corpus-parts";
+
+/** One article from each length bucket in turn, each bucket keeping the planner's order. */
+function takeInTurns<T extends { article_text: string }>(
+  articles: readonly T[], limit: number, edges: LengthBandEdges | undefined,
+): T[] {
+  const queues: T[][] = [[], [], []];
+  for (const article of articles) queues[findLengthBand(article.article_text, edges)]!.push(article);
+  const batch: T[] = [];
+  for (let turn = 0; batch.length < Math.min(limit, articles.length); turn++) {
+    for (const queue of queues) if (turn < queue.length && batch.length < limit) batch.push(queue[turn]!);
+  }
+  return batch;
+}
 
 export async function readPlannerCandidates(input: {
   root: string; startup: CorpusStartup; settings: CorpusSettings; maxItems: number; signal: AbortSignal;
@@ -30,7 +45,7 @@ export async function readPlannerCandidates(input: {
     || selection.producer_sha !== harvest.git_sha || selection.date !== harvest.digest_date) {
     throw new CorpusFault("invalid_input");
   }
-  const selected = selection.articles.slice(0, maxItems);
+  const selected = takeInTurns(selection.articles, maxItems, settings.length_band_words);
   const candidates = selected.flatMap(article => {
     signal.throwIfAborted();
     if (Buffer.byteLength(article.article_text, "utf8") > settings.max_article_bytes) return [];

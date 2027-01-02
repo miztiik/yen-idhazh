@@ -61,7 +61,7 @@ Table E - rows
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | The council imports venue helpers from the venue, and the corpus row becomes shared | - | A | PENDING | - | - | - |
 | 2 | A judge registers with the council in one place | 1 | B | PENDING | - | - | - |
-| 3 | The corpus keeps short, medium and long articles | - | A | PENDING | - | - | - |
+| 3 | The corpus keeps short, medium and long articles | - | A | DONE | sq-row3 | - | row-3 |
 | 4 | The faithfulness ledger stops repeating facts | - | A | PENDING | - | - | - |
 | 5 | Declare the rating ledger and its readers | - | A | PENDING | - | - | - |
 | 6 | The judge draws short, medium and long articles | 1, 3, 5 | C | PENDING | - | - | - |

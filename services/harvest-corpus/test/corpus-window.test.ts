@@ -7,6 +7,7 @@ import type { RollingCandidate } from "../src/rotate-corpus-articles";
 import { namedCorpusPart, readRollingCorpus } from "../src/read-rolling-corpus";
 import { packRollingCorpus } from "../src/pack-rolling-corpus";
 import { summarizeCorpusAge } from "../src/describe-corpus-snapshot";
+import { findLengthBand } from "../src/find-length-band";
 
 const signal = new AbortController().signal;
 const now = "2026-12-30T00:00:00Z";
@@ -20,6 +21,58 @@ const resident = (text: string, admitted_at = "2026-12-12T00:00:00Z"):
 const candidate = (text: string, substanceWords = 130, publisher_id = "rare"): RollingCandidate => ({
   row: { text, url_key: null, captured_at: now, publisher_id, truncated: false, substance_score: 1 },
   substanceWords,
+});
+// Bodies of a chosen length with distinct words, so only the length and the score tell them apart.
+const body = (tag: string, words: number) => Array.from({ length: words }, (_, index) => `${tag}${index}`).join(" ");
+const held = (tag: string, words: number, substance_share: number, admitted_at = now) =>
+  ({ ...resident(body(tag, words), admitted_at), publisher_id: tag, substance_share });
+const arrival = (tag: string, words: number, score: number): RollingCandidate => {
+  const { row, substanceWords } = candidate(body(tag, words), words, tag);
+  return { row: { ...row, substance_score: score }, substanceWords };
+};
+const wordCounts = (rows: Iterable<RollingCorpusRow>) =>
+  [...rows].map(row => row.text.split(" ").length).sort((left, right) => left - right);
+
+test("length buckets end at their word edges", () => {
+  expect([500, 501, 1000, 1001].map(words => findLengthBand(body("w", words), [500, 1000]))).toEqual([0, 1, 1, 2]);
+  expect(findLengthBand(body("w", 1001), undefined)).toBe(0);
+});
+
+test("long articles that outscore short ones cannot keep them out of a bucket below its floor", () => {
+  const residents = ["a", "b", "c", "d", "e", "f"].map(tag => held(tag, 1100, 0.9));
+  const candidates = [arrival("long", 1100, 1.5), ...["x", "y", "z"].map(tag => arrival(tag, 100, 0.1))];
+  const run = (residenceDays: number) => rotateCorpusArticles({
+    residents, candidates, credit: null, now, force: false, signal,
+    policy: { ...policy, capacityRows: residents.length, residenceDays,
+      lengthBands: { words: [500, 1000], floorShare: 1 / 3 } },
+  });
+  // One replacement is accrued: it goes to the short bucket, not to the better long article.
+  expect(wordCounts(run(30).members)).toEqual([100, 1100, 1100, 1100, 1100, 1100]);
+  // With room for all, short articles stop at their floor of two; above it the score decides.
+  const roomy = run(1);
+  expect(wordCounts(roomy.members)).toEqual([100, 100, 1100, 1100, 1100, 1100]);
+  expect([...roomy.members].map(row => row.publisher_id)).toContain("long");
+});
+
+test("a full corpus never takes a length bucket below its floor", () => {
+  const old = "2026-11-01T00:00:00Z";
+  const short = { ...held("short", 100, 0, old), url_key: "a".repeat(64) };
+  const residents = [short, ...["b", "c", "d"].map(tag => held(tag, 1100, 0.9, old))];
+  const run = (candidates: RollingCandidate[], force = false, headroomRows = 0) => rotateCorpusArticles({
+    residents, candidates, credit: null, now, force, signal,
+    policy: { ...policy, capacityRows: residents.length, headroomRows,
+      lengthBands: { words: [500, 1000], floorShare: 0.25 } },
+  });
+  // The short article is the weakest, and neither a stronger nor a forced long article takes its place.
+  expect([...run([arrival("new", 1100, 1.5)]).members]).toContain(short);
+  expect([...run([arrival("forced", 1100, 0)], true).members]).toContain(short);
+  const longer = arrival("longer", 1100, 1.5);
+  longer.row.url_key = short.url_key;
+  expect([...run([longer]).members]).toEqual(residents);
+  expect([...run([arrival("shorter", 100, 1)]).members]).not.toContain(short);
+  const thinned = run([], false, 1);
+  expect(thinned.members.size).toBe(residents.length - 1);
+  expect([...thinned.members]).toContain(short);
 });
 
 test("the age summary reads five points in days since each article joined", () => {

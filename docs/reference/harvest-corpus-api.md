@@ -96,8 +96,8 @@ Omit `--permit-push` for a scratch preview against the current checkout.
 Publishing an import requires a checkout whose code has landed on `main`.
 Omit `--force-add` to apply ordinary quality and pacing. Only a manual
 JSONL import may set `force_add`. It bypasses the quality floor and rotation
-budget for that invocation, not the row or byte ceilings, cleaning, schema,
-or deduplication. At capacity it replaces a resident rather than growing
+budget for that invocation, not the row or byte ceilings, the length floors,
+cleaning, schema, or deduplication. At capacity it replaces a resident rather than growing
 the corpus. An imported article can be replaced normally on a later run.
 A refused line does not stop valid siblings; if more rows exist after
 the inspection bound, coverage reports `partial` rather than claiming the whole file.
@@ -140,13 +140,14 @@ Table B - Dedicated bounds
 | Id | Setting | Default and consequence |
 | --- | --- | --- |
 | B1 | `capacity_rows` | 5,000 held articles maximum; a quiet run need not fill capacity. |
-| B2 | `max_items_per_run` | 100 inspected files; a request may lower this bound. |
+| B2 | `max_items_per_run` | 100 inspected files; a request may lower this bound. From a planner selection, the batch takes one article of each length bucket in turn. |
 | B3 | `max_request_bytes`, `body_read_timeout_ms` | 4 KiB and 5,000 ms; excessive or unfinished bodies refuse before admission. |
 | B4 | `max_article_bytes`, `max_input_bytes` | 16 MiB per Article and 128 MiB per assessed input group; excessive individual records are rejected, excessive groups refuse. |
 | B5 | `max_part_bytes`, `max_snapshot_bytes` | 32 MiB per part and 256 MiB for the store; over-budget proposals refuse before writes. |
 | B6 | `operation_timeout_ms` | 45,000 ms; timeout produces refusal evidence when the process remains able to seal it. |
 | B7 | `logging.level`, `logging.max_event_bytes` | INFO and 8 KiB; diagnostics contain scalar observations, never article text, addresses, paths or exception messages. |
 | B8 | `rotation` | The residence target is 30 days. Age alone removes nothing: `headroom_rows` is 0, so the 7 days of grace apply only if it is raised. 32 named slots bound the file read. The quality floor is 100 substantive words. Copying needs 90% overlap of five-word phrases in probes of 120 words from each end. |
+| B9 | `length_band_words`, `length_band_floor_share` | 500 and 1,000 words split short, medium and long [length buckets](../architecture/harvest-corpus.md#short-medium-and-long-articles); each keeps at least 0.2 of capacity. The share cannot exceed a third. Without the edges there are no floors. |
 
 No-change results distinguish no files, no eligible articles, and an
 `unchanged` batch in which clean articles are already held or were skipped.
