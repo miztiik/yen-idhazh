@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -87,9 +87,9 @@ empty bands showing `Unknown / Unknown`:
   for the whole window. Each bar stacks, bottom to top:
   - **Replaced an old article:** additions that took a removed article's place.
   - **Filled free space:** additions beyond the removals.
-  - **Removed, not replaced:** removals beyond the run's additions, which
-    happens only under the
-    [age limit](../harvest-corpus.md#selection-and-replacement).
+  - **Removed, not replaced:** removals beyond the run's additions: exact
+    copies, or old articles when
+    [headroom](../harvest-corpus.md#selection-and-replacement) is above 0.
 
   A run whose update did not complete draws a dashed baseline mark. In `By run`
   the other runs of the selected day fade.

@@ -51,6 +51,10 @@ test("weak supply leaves limited vacancies after grace without forcing a refill"
   });
   expect(result).toMatchObject({ newRows: 0, evictedRows: 1, qualityRejected: 1 });
   expect(result.members.size).toBe(policy.capacityRows - policy.headroomRows);
+  const swapOnly = rotateCorpusArticles({
+    residents, candidates: [], policy: { ...policy, headroomRows: 0 }, credit: null, now, force: false, signal,
+  });
+  expect(swapOnly).toMatchObject({ newRows: 0, evictedRows: 0 });
 });
 
 test("force bypasses quality and empty credit without expanding capacity or storing a copied body", () => {
