@@ -575,6 +575,20 @@ test('corpus receipts keep dated counts through a failed read and a later clock'
 	await expect(page.locator('[data-console-active-tab]')).toHaveText('Corpus');
 	const panel = page.locator('[data-console-panel-id="corpus-harvester"]');
 	await expect(panel.getByRole('heading', { name: 'Corpus harvester', exact: true })).toBeVisible();
+	// The (i) note lingers away after a hover, and a press keeps it until Escape.
+	const help = panel.getByRole('button', { name: 'How Corpus harvester works' });
+	const note = panel.getByRole('complementary', { name: 'How Corpus harvester works' });
+	await help.scrollIntoViewIfNeeded();
+	await help.hover();
+	await expect(note).toBeVisible();
+	await page.mouse.move(0, 0);
+	await expect(note).toBeHidden();
+	await help.click();
+	await page.mouse.move(0, 0);
+	await page.waitForTimeout(1000);
+	await expect(note).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(note).toBeHidden();
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus update failed');
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Update could not be written');
 	await expect(panel.locator('[data-corpus-outcome] time')).toHaveAttribute('datetime', `${DAY}T10:00:00Z`);
