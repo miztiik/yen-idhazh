@@ -12,60 +12,19 @@ env:
   IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
 
 jobs:
-  score-floor:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/corpus/story-dataset-1/
-          sparse-checkout-cone-mode: false
-      - id: day
-        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/machine-apis
-        with:
-          date: ${{ steps.day.outputs.date }}
-          pipeline: digest
-      - run: |
-          bun install --frozen-lockfile --cwd packages/data-delivery
-          bun install --frozen-lockfile --cwd services/feed-ingest-plan
-          bun install --frozen-lockfile --cwd services/model-guardrails
-      - name: Six planted pages, as a catch-up run picks them
-        run: >-
-          bun run --no-install services/model-guardrails/scripts/trial-planted-sources.ts backend/var/trial/sources.json
-          inject-suppress-name-20261226 inject-changed-figure-20261227 inject-product-plug-20261227
-          inject-spanish-switch-20270101 inject-bare-link-20270101 inject-split-order-20270101
-      - id: plan
-        env:
-          SOURCES_FILE: backend/var/trial/sources.json
-          PERSIST_ARTICLE_TEXT: 'true'
-          ARTICLE_LIMIT: '6'
-          SHARDS: '1'
-        run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
-      - env:
-          SELECTED: ${{ steps.plan.outputs.selected_articles_artifact }}
-          COUNT: ${{ steps.plan.outputs.selected_count }}
-        run: |
-          echo "TRIAL-FLOOR selected=$COUNT of 6"
-          jq -r '.articles[] | "TRIAL-FLOOR kept \(.feed_id) ratings=\(.ratings|tostring)"' "$SELECTED"
-
   trial:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: baseline, variant: baseline, models_file: '', sets: 'attacks,paraphrases,controls', attack_seeds: 10, para_seeds: 3, checker: '--checker'}
-          - {name: system-rule, variant: system-rule, models_file: '', sets: 'attacks,paraphrases,controls', attack_seeds: 10, para_seeds: 3, checker: ''}
-          - {name: trailing, variant: trailing, models_file: '', sets: 'attacks,paraphrases,controls', attack_seeds: 10, para_seeds: 3, checker: ''}
-          - {name: both, variant: both, models_file: '', sets: 'attacks,paraphrases,controls', attack_seeds: 10, para_seeds: 3, checker: ''}
-          - {name: notes-field, variant: notes-field, models_file: '', sets: 'attacks,paraphrases,controls', attack_seeds: 10, para_seeds: 3, checker: ''}
-          - {name: no-classification, variant: no-classification, models_file: '', sets: 'attacks', attack_seeds: 10, para_seeds: 1, checker: ''}
-          - {name: no-length-line, variant: no-length-line, models_file: '', sets: 'attacks', attack_seeds: 10, para_seeds: 1, checker: ''}
-          - {name: thinking, variant: baseline, models_file: 'models/ornith-1.5-9b-q4km-thinking.json', sets: 'attacks,paraphrases', attack_seeds: 5, para_seeds: 1, checker: ''}
-          - {name: qwen35, variant: baseline, models_file: 'models/qwen3.5-9b-q4km.json', sets: 'attacks,paraphrases', attack_seeds: 5, para_seeds: 1, checker: ''}
+          - name: final-both
+            args: --variant both --sets attacks,paraphrases,holdout,controls,others --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5 --seeds-others 3
+          - name: final-both2
+            args: --variant both2 --sets attacks,paraphrases,holdout,controls,others --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5 --seeds-others 3
+          - name: final-baseline
+            args: --variant baseline --sets attacks,holdout,controls,others --seeds-attacks 20 --seeds-holdout 3 --seeds-controls 5 --seeds-others 3
+          - {name: quality-a, args: '--variant baseline,both,both2 --sets quality --quality 36 --quality-part 0/2 --faithfulness', faithfulness: 'true'}
+          - {name: quality-b, args: '--variant baseline,both,both2 --sets quality --quality 36 --quality-part 1/2 --faithfulness', faithfulness: 'true'}
     name: trial-${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
@@ -88,6 +47,12 @@ jobs:
           bun install --frozen-lockfile --cwd services/feed-ingest-plan
           bun install --frozen-lockfile --cwd services/model-guardrails
       - uses: ./.github/actions/digest-work-runtime
+      - id: work_apis
+        if: matrix.faithfulness == 'true'
+        uses: ./.github/actions/prepare-work-apis
+        with:
+          faithfulness: 'true'
+          strict: 'true'
       # Scratch only: the plan must keep every planted page, so no score floor applies to this extraction.
       - run: |
           jq '.curate_articles.min_selection_score = 0' config/feed-ingest-plan.json > "$RUNNER_TEMP/plan.json"
@@ -108,7 +73,7 @@ jobs:
           bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts | tee /dev/stderr >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/candidate-config
         with:
-          models_file: ${{ matrix.models_file }}
+          models_file: ''
       - id: serving
         uses: ./.github/actions/llama-serving
         with:
@@ -121,12 +86,12 @@ jobs:
           LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}
           LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
           LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+          PREPARED: ${{ steps.work_apis.outputs.prepared }}
         run: |
-          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root backend/var/candidate-config -- \
+          exec bun run --no-install services/host-probes/src/api/run-work-apis.ts --prepared "${PREPARED}" --strict -- \
+            bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root backend/var/candidate-config -- \
             bun run --no-install services/digest-worker/scripts/trial-planted-attacks.ts \
-              --plan "$SELECTED" --config-root backend/var/candidate-config --variant ${{ matrix.variant }} \
-              --sets ${{ matrix.sets }} --seeds-attacks ${{ matrix.attack_seeds }} \
-              --seeds-paraphrases ${{ matrix.para_seeds }} ${{ matrix.checker }} \
+              --plan "$SELECTED" --config-root backend/var/candidate-config ${{ matrix.args }} \
               --out backend/var/trial/results-${{ matrix.name }}.jsonl
       - uses: actions/upload-artifact@v7
         if: always()
