@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Expense category",
+    "y": "Amount (\u20b9 per month)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-92v00231vysqxqty",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Food and groceries","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Rent and household expenses","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Healthcare","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Transportation and vehicle","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1273-1280","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "16300"},
+    {"derived": null,"element_id": "quantity-1012-1021","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "160000"},
+    {"derived": null,"element_id": "quantity-1497-1503","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "4600"},
+    {"derived": null,"element_id": "quantity-1684-1690","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "6100"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Monthly expenses of a Pune couple",
+  "type": "bar",
+  "version": "2026-11-25"
+}

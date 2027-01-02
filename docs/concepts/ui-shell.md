@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2027-01-01
+**Last Updated**: 2027-01-02
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -54,13 +54,17 @@ for panel titles and "the visual planner" for that actor.
   [site-bar.css](../../frontend/src/styles/site-bar.css) and loaded by the app,
   the docs and the lab reports, so it has the same height and the same menu and
   name at the same spot on every page; a page adds only its own label and
-  actions. It holds a menu button at the left (the chat, Console, Docs, Labs
-  and the light or dark switch, each a row with its glyph), the wordmark, and
-  then what the reader is on: the day and when it was last updated, or the
-  page's name. Reading pages also offer the chat at the right. The header
-  steps away while the reader scrolls down and returns when they scroll up or
-  tab into it; the Data explorer's stays put, and the Lab report, which runs no
-  script, lets its header scroll away. The footer links the previous published
+  actions. It holds a menu button at the left (the chat, Console, Docs, Labs,
+  Thinkle once readers see it, and the light or dark switch, each a row with its
+  glyph), the wordmark, and then what the reader is on: the day and when it was
+  last updated, or the page's name. The menu is one list,
+  [list-menu-entries.ts](../../frontend/src/lib/menu/list-menu-entries.ts); the
+  app draws it, and the site build draws it into the docs and the lab reports,
+  so no page can offer different links. Reading pages also offer the chat at the
+  right. The header steps away while the reader scrolls down and returns when
+  they scroll up or tab into it; the Data explorer's stays put, and the Lab
+  report, whose one script only switches the theme, lets its header scroll away.
+  The footer links the previous published
   edition as Day before (home page only), the archive, the Console and the
   source code, each with its glyph: equal columns on a phone, one centred line
   elsewhere. The console footer offers Back to digest and Source code, not

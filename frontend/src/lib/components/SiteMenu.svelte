@@ -3,12 +3,14 @@
 	import { afterNavigate } from '$app/navigation';
 	import { base } from '$app/paths';
 	import Icon from '$lib/icons/Icon.svelte';
+	import { listMenuEntries } from '$lib/menu/list-menu-entries';
 	import ChatGlyph from './ChatGlyph.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 	import ThinkleGlyph from './ThinkleGlyph.svelte';
 
 	let { chatName = null }: { chatName?: string | null } = $props();
 
+	const entries = $derived(listMenuEntries({ chatName, thinkle: __THINKLE__.show_to_readers }));
 	let menu: HTMLElement | undefined = $state();
 
 	// The layout keeps this menu across pages, so following a link closes it.
@@ -21,43 +23,20 @@
 	<span class="burger" aria-hidden="true"><i></i><i></i><i></i></span>
 </button>
 
+<!-- The docs and lab pages draw this same menu from the same list, styled by site-bar.css. -->
 <nav id="site-menu" class="site-menu" bind:this={menu} popover aria-label="Site menu">
-	{#if chatName}
-		<a href="{base}/curious-chat/"><ChatGlyph size={20} /> {chatName}</a>
-	{/if}
-	<a href="{base}/console/"><span class="console"><Icon id="console" size={20} /></span> Console</a>
-	<a href="{base}/docs/" rel="external"><span class="docs"><Icon id="docs" size={20} /></span> Docs</a>
-	<a href="{base}/lab/small-model-tests/" rel="external"><span class="lab"><Icon id="lab" size={20} /></span> Labs</a>
-	{#if __THINKLE__.show_to_readers}
-		<a href="{base}/lab/thinkle/"><ThinkleGlyph /> Thinkle</a>
-	{/if}
+	{#each entries as entry (entry.path)}
+		<a href="{base}/{entry.path}" rel={entry.external ? 'external' : undefined}>
+			{#if entry.mark === 'chat'}
+				<ChatGlyph size={20} />
+			{:else if entry.mark === 'thinkle'}
+				<ThinkleGlyph />
+			{:else}
+				<span class="mark" style:color="var(--glyph-tone-{entry.tone})"><Icon id={entry.mark} size={20} /></span>
+			{/if}
+			{entry.label}
+		</a>
+	{/each}
 	<hr />
-	<span class="theme"><ThemeToggle row /></span>
+	<ThemeToggle row />
 </nav>
-
-<!-- The button, burger and menu box are styled in site-bar.css, which the docs and lab pages share. -->
-<style>
-	.console {
-		color: var(--glyph-tone-2);
-	}
-	.docs {
-		color: var(--glyph-tone-0);
-	}
-	.lab {
-		color: var(--glyph-tone-7);
-	}
-	.theme :global(.icon) {
-		inline-size: 1.25rem;
-		block-size: 1.25rem;
-		color: var(--color-accent);
-	}
-	.console,
-	.docs,
-	.lab {
-		display: inline-flex;
-	}
-	hr {
-		margin-inline: var(--space-2);
-		border-color: var(--color-rule);
-	}
-</style>
