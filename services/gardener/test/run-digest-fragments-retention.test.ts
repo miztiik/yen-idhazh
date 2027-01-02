@@ -96,6 +96,17 @@ describe("a backlog range a person names is held to what a backlog may name", ()
   });
 });
 
+describe("the size the task records", () => {
+  test("is what the days its window keeps weigh, older blocks aside, and empty for a window that keeps every day", async () => {
+    const root = await makeCheckout({ [block(FIRST_KEPT)]: "{}\n", [block(TODAY)]: "{ }\n", [block(addUtcDays(FIRST_KEPT, -1))]: "{}\n" });
+
+    const kept = await runCommittedTask("digest-fragments", root, { today: TODAY, wake: true });
+    const forever = await runCommittedTask("digest-fragments", root, { today: TODAY, wake: true, changes: { window: { unit: "forever" } } });
+
+    expect([kept.pass.stored_bytes, forever.pass.stored_bytes]).toEqual([7, null]);
+  });
+});
+
 describe("what the task never opens", () => {
   test("a file that sits in no day folder is no block", async () => {
     const day = addUtcDays(FIRST_KEPT, -2);

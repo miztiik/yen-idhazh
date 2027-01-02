@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** How much compact data is stored each day, and which ledgers make it up? */
+	/** How much ledger data is stored each day, and which ledgers make it up? */
 	import DateSeries from '$lib/charts/d3/DateSeries.svelte';
 	import { dateSeries } from '$lib/charts/d3/dateSeries';
 	import { emptyState } from '$lib/charts/d3/empty';
@@ -95,11 +95,11 @@
 	const panelState = $derived(viewport === null || reading.answer === 'pending' ? 'loading' : 'ready');
 </script>
 
-<Panel id="ledger-storage" title="Ledger storage" wide actionsOnTitle question="how much compact data is stored, and whose is it?"
+<Panel id="ledger-storage" title="Ledger storage" wide actionsOnTitle question="how much data do the ledgers keep, and whose is it?"
 	modelRule={{ name: 'ledger-storage', reason: 'Ledger sizes, not how anything was written.' }}
 	help={[
-		'Bytes of the compact files each ledger keeps, as the Gardener recorded them at each daily wake. Test-run copies of ledgers share one row, test runs.',
-		'Ledgers that are never compacted are not in this chart.',
+		'Bytes each ledger keeps, as the Gardener recorded them at each daily wake: its compact files, or for traces and digest fragments the files in the days their window keeps. Test-run copies of ledgers share one row, test runs.',
+		'Day metrics and the topic tree view are not sized, so they are not in this chart.',
 		`The ${rules.stackSeries} largest ledgers are stacked; the rest are counted as Other in the key, not drawn.`,
 		'A total marked partial is missing a ledger that reported earlier in the window.'
 	]}>

@@ -114,7 +114,7 @@
 <Panel id="ledger-ranking" title="Top ledgers" wide actionsOnTitle question="which ledger is growing fastest, or is largest?"
 	modelRule={{ name: 'ledger-ranking', reason: 'Ledger sizes, not how anything was written.' }} state={panelState}
 	help={[
-		'Growth ranks by the percent change of compact files between the first and last reading in the window, and draws each day as change since the first. Size ranks by the sizes themselves and draws them on a log axis.',
+		'Growth ranks by the percent change of the recorded size between the first and last reading in the window, and draws each day as change since the first. Size ranks by the sizes themselves and draws them on a log axis.',
 		`A triangle marks a day whose growth was more than ${rules.deviationSd} sample standard deviation from that ledger's average daily growth in the window: pointing up for more, down for less. It needs ${rules.deviationMinChanges} days of growth.`,
 		`The growth ranking leaves out ledgers under ${formatStorageBytes(rules.growthMinBytes)}.`,
 		'A ledger is flagged not compacted when it is behind or its last compaction did not finish.'
@@ -166,7 +166,7 @@
 							{/if}
 						{/snippet}
 						{#snippet trend(entry)}
-							<Sparkline marks={marks.get(entry.key)!} width={140} label="Daily compact size of {entry.row.label}"
+							<Sparkline marks={marks.get(entry.key)!} width={140} label="Daily size of {entry.row.label}"
 								series={{ label: entry.row.label, format: formatStorageBytes }}
 								strip={{ selected: picked?.task === entry.key ? picked.column : null,
 									onSelect: (column) => (picked = column === null ? null : { task: entry.key, column }) }} />

@@ -123,7 +123,8 @@ they are not current totals. Retry remains part of the route's shared retry.
 
 The Gardener tab leads with the Gardener panel, then Ledger storage, then Top
 ledgers, each full width. Sizes come from `stored_bytes`, which each compaction
-records on its row in the `gardener` ledger
+and the `traces` and `digest-fragments` tasks record on their rows in the
+`gardener` ledger
 ([the record](idhazh-gardener.md#the-record)), so sizes start on the first wake
 that records them; coverage and ledger counts use rows already recorded. The
 knobs are the `ledger_*` entries of `config/console/operations.json`, and growth
@@ -132,9 +133,10 @@ good. The largest ledgers take the five segment colours in size order, and a
 ledger keeps its colour in both ledger panels.
 
 - **Ledger storage (`ledger-storage`):** one stack a day, in bytes or as a share
-  of the day, over every ledger the Gardener compacts. Test-run copies of
+  of the day, over every ledger the Gardener compacts, plus `traces` and
+  `digest-fragments`, sized as the files their window keeps. Test-run copies of
   ledgers share one row, test runs, which is not counted as a ledger.
-  Ledgers that are never compacted have no recorded size. Only the
+  `day-metrics` and `topic-tree-view` have no recorded size. Only the
   `ledger_stack_series` largest ledgers are stacked; the key counts the rest as
   Other. Two headline figures, each with its change on the day before: the day's
   total (marked partial when a ledger that reported earlier is missing) and the
@@ -150,7 +152,7 @@ ledger keeps its colour in both ledger panels.
   ranking leaves out ledgers under `ledger_growth_min_bytes`. A button lists
   every ledger.
 
-A day with no reading is a gap, never a zero. A folder no compaction task owns
+A day with no reading is a gap, never a zero. A ledger with no recorded size
 does not appear in these panels.
 
 ### Compaction coverage
