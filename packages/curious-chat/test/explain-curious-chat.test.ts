@@ -64,7 +64,10 @@ test("the docs bundle reads questions, picks stories and cleans answers as the c
       keep: budget.stories, charsMax: budget.story_chars, cited: plan.cited,
       floor: settings.rerank.keep_logit, margin: settings.rerank.keep_margin, weakKeep: settings.rerank.weak_stories,
       lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
-      search: { queries: ["export rules"], keep: settings.rerank.search_keep_logit, discount: settings.rerank.search_discount },
+      search: {
+        queries: ["export rules"], keep: settings.rerank.search_keep_logit,
+        veto: settings.rerank.search_veto_logit, discount: settings.rerank.search_discount,
+      },
     };
     expect(await page.rankCandidates(SEARCH.question, candidates, judges, options), STALE)
       .toEqual(await rankCandidates(SEARCH.question, candidates, judges, options));

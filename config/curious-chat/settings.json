@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-31",
+  "version": "2027-01-02",
   "browser": {
     "enabled": true,
     "name": "Kurious",
@@ -205,6 +205,7 @@
       "weak_stories": 2,
       "mmr_lambda": 0.8,
       "search_keep_logit": 0,
+      "search_veto_logit": -10,
       "search_discount": 1,
       "search_share": 0.25,
       "older_share": 0.25
