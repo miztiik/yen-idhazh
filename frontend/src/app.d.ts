@@ -50,7 +50,7 @@ declare global {
 	const __CONSOLE__: import('$lib/server/config').ConsoleDefine;
 	/** `console.show_panel_query`, on its own so a false value leaves the popover out of the build. */
 	const __SHOW_PANEL_QUERY__: boolean;
-	const __OPERATIONS_CHART__: Pick<import('$lib/server/config').ChartConfig, 'tick_density' | 'readout_max_share'>;
+	const __OPERATIONS_CHART__: import('$lib/server/config').ChartConfig;
 	const __OPERATIONS_CORPUS__: import('$lib/server/config').OperationsCorpusConfig;
 	const __OPERATIONS_GARDENER__: import('$lib/server/config').OperationsGardenerConfig;
 	const __OPERATIONS_JUDGE_NAMES__: readonly string[];

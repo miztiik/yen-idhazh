@@ -1,7 +1,7 @@
 /** Assess one current-run input group and seal its verified preparation or typed refusal. */
 import { CORPUS_SEAL_VERSION, CORPUS_VERSION, CorpusFault, CorpusObservationSchema } from "./declare-corpus-contracts";
 import type { CorpusObservation, CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
-import { describeCorpusSnapshot, newestCapture } from "./describe-corpus-snapshot";
+import { describeCorpusSnapshot, newestCapture, summarizeCorpusAge } from "./describe-corpus-snapshot";
 import { corpusStorageLimits } from "./load-corpus-settings";
 import type { CorpusSettings } from "./load-corpus-settings";
 import { readImportArticles } from "./read-import-articles";
@@ -38,7 +38,9 @@ export async function runCorpusOperation(input: {
   let update: CorpusSeal["update"] = null;
   try {
     baseline = input.baseline ?? await readCorpusSnapshot(paths.snapshot, settings, signal);
-    observation = CorpusObservationSchema.parse({ ...observation, ...describeCorpusSnapshot(baseline, settings.capacity_rows) });
+    observation = CorpusObservationSchema.parse({
+      ...observation, ...describeCorpusSnapshot(baseline, observation.observed_at_utc, settings.capacity_rows),
+    });
     const maxItems = Math.min(input.maxItems ?? settings.max_items_per_run, settings.max_items_per_run);
     if (input.force && startup.import_file === undefined) throw new CorpusFault("invalid_input");
     const intake = startup.import_file !== undefined
@@ -75,6 +77,7 @@ export async function runCorpusOperation(input: {
           ...observation, status: "prepared", rows_after: changes.members.size,
           new_rows: changes.newRows, evicted_rows: changes.evictedRows, stored_bytes: packed.storedBytes,
           newest_captured_at: newestCapture(changes.members),
+          ...summarizeCorpusAge(changes.members, observation.observed_at_utc),
         });
       } else observation = CorpusObservationSchema.parse({
         ...observation, status: intake.candidates.length === 0 ? "no_eligible_articles" : "unchanged",
@@ -85,7 +88,8 @@ export async function runCorpusOperation(input: {
     const code = deadline.aborted ? "timeout" : input.signal.aborted ? "interrupted"
       : error instanceof CorpusFault ? error.code : "internal";
     observation = CorpusObservationSchema.parse({
-      ...observation, ...(baseline === undefined ? {} : describeCorpusSnapshot(baseline, settings.capacity_rows)),
+      ...observation, ...(baseline === undefined ? {}
+        : describeCorpusSnapshot(baseline, observation.observed_at_utc, settings.capacity_rows)),
       status: "failed", fault_reason: code,
       input_coverage: observation.input_coverage === "not_read" && code === "input_limit" ? "unknown" : observation.input_coverage,
     });

@@ -31,6 +31,9 @@ export const corpusCountLabels = {
 	quality_rejected_items: 'Quality rejections', truncated_candidates: 'Eligible articles already truncated'
 } as const;
 
+/** Days since the held articles joined, youngest to oldest. */
+export const corpusAgeColumns = ['age_days_min', 'age_days_p25', 'age_days_median', 'age_days_p75', 'age_days_max'] as const;
+
 export type CorpusBucket = 'updated' | 'unchanged' | 'contended' | 'failed';
 
 export const corpusBucketStyle = {
@@ -75,7 +78,8 @@ export function parseCorpusRuns(rows: readonly Row[]) {
 			(row.capacity_rows != null && corpusCount(row.capacity_rows) === 0) ||
 			[row.rows_before, row.rows_after, row.stored_bytes, row.capacity_rows, row.month_target_rows, row.month_replaced_after,
 				...Object.keys(corpusCountLabels).map((key) => row[key])]
-				.some((value) => value != null && corpusCount(value) === null)) {
+				.some((value) => value != null && corpusCount(value) === null) ||
+			corpusAgeColumns.some((key) => row[key] != null && !((numberOf(row[key]) ?? -1) >= 0))) {
 			ignored++;
 			continue;
 		}

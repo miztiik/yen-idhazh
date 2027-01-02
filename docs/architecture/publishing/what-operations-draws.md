@@ -48,7 +48,7 @@ contract is `corpusReceiptContract` in
 `packages/common-contracts/src/schemas/harvest-corpus-run-row.schema.ts`. Preparing an
 update or publishing a digest is not evidence that the corpus changed.
 
-The panel leads with one UTC day's four headline figures, then draws two bands
+The panel leads with one UTC day's four headline figures, then draws three bands
 over the selected window. The neutral `StoneGroove` (`SlidingGroove.svelte`)
 `By run` / `By day` grain toggle, Query and Refresh sit on the title line; on
 `390px` phones the toggle takes the next line. `By day` is the default. On
@@ -93,6 +93,11 @@ empty bands showing `Unknown / Unknown`:
 
   A run whose update did not complete draws a dashed baseline mark. In `By run`
   the other runs of the selected day fade.
+- **Article age:** one range candle per UTC day for the articles held after that
+  day's last run: whiskers from youngest to oldest, a body from the 25th to the
+  75th percentile and a line at the median, in days since each joined. A dashed
+  line marks the residence target. Days without recorded ages stay empty. It is
+  always by day and keeps its own selection.
 
 All run bars in a window share one width, set by the busiest day.
 
@@ -102,10 +107,11 @@ Each panel supplies its own daily summary rules, such as summing new admissions
 but keeping the last verified storage count. The cadence band keeps one block
 per run in either mode.
 
-Hovering, clicking, or stepping with the keyboard moves one synchronized green
-selection band (`--console-selected`) and vertical guide across both charts
-together, updating the headline, each band's standing readout, and the console's
-single hover tooltip. Every band's readout uses **`SteadySlot`** (a dedicated
+Hovering, clicking, or stepping with the keyboard on the cadence or intake chart
+moves one synchronized green selection band (`--console-selected`) and vertical
+guide across both together, updating the headline, each band's standing
+readout, and the console's single hover tooltip. Every band's readout uses
+**`SteadySlot`** (a dedicated
 fixed-height pin/heading row holding `PinChip` plus `lockReadoutHeight` on the
 readout line) so pinning or stepping produces zero vertical layout shift on
 Band 2 and below. Null remains unknown; a verified zero remains zero. An absent

@@ -109,7 +109,7 @@ test("the update route keeps distinct clean legacy and context-cropped bodies", 
     expect(seal.observation).toMatchObject({
       status: "prepared", rows_before: 0, rows_after: 3, new_rows: 3, evicted_rows: 0,
       observed_items: 8, eligible_articles: 3, invalid_items: 1, fetch_failed_items: 1,
-      extract_failed_items: 1, quality_rejected_items: 1, truncated_candidates: 2,
+      extract_failed_items: 1, quality_rejected_items: 1, truncated_candidates: 2, age_days_min: 0, age_days_max: 0,
     });
     const result = await readCorpusSnapshot(join(root, "backend", "var", "output", "corpus"), settings, new AbortController().signal);
     const rows = [...result.parts.values()].flat();

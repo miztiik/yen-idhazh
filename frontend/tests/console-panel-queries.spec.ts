@@ -48,6 +48,7 @@ import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
 import { corpusFlowParts, deriveCorpusView, itemRectX } from '../src/lib/console/operations/corpus-charts';
 import { corpusDayFlow } from '../src/lib/console/operations/corpus-day-flow';
+import { corpusDayAges } from '../src/lib/console/operations/corpus-day-ages';
 import { parseDailyCronMinutes } from '../src/lib/server/config';
 import type { DeclaredPanelQuery } from '../src/lib/console/queries/declared-query';
 
@@ -119,6 +120,14 @@ test('corpus chart derivation splits additions from removals, collapses wide win
 	expect(byDay.items).toHaveLength(2);
 	expect(byDay.items[0]!.newRows).toBe(100);
 	expect(byDay.items[0]!.unreplacedRows).toBe(0);
+
+	// Each day's age comes from its last run that recorded one; older receipts carry none.
+	const aged = { ...base, age_days_min: 0, age_days_p25: 1, age_days_median: 2.5, age_days_p75: 4, age_days_max: 9 };
+	const ageRuns = parseCorpusRuns([aged, { ...aged, attempt: 2, observed_at_utc: '2026-12-06T22:00:00Z', age_days_max: 12 }, failed]);
+	expect(corpusDayAges(ageRuns.runs, ['2026-12-06', '2026-12-07'])).toEqual([
+		{ day: '2026-12-06', articles: 59, min: 0, p25: 1, median: 2.5, p75: 4, max: 12 }
+	]);
+	expect(parseCorpusRuns([{ ...aged, age_days_median: -1 }]).ignored).toBe(1);
 
 	const wideDays = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
 	expect(deriveCorpusView({
