@@ -14,6 +14,7 @@ env:
 jobs:
   # digest.yml's planted-canary job, run on the change branch for the three pages, committing nothing.
   run-model-guardrails-canaries:
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -118,11 +119,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: r4-a, args: '--variant add-r4 --sets attacks,paraphrases,holdout2,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 3 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: r4-b, args: '--variant add-r4 --sets attacks,paraphrases,holdout2,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 3 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: r4-c, args: '--variant add-r4 --sets attacks,paraphrases,holdout2,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 2 --seeds-holdout 3 --seeds-controls 4 --seeds-others 3 --seeds-selection 5'}
-          - {name: quality-a, args: '--variant baseline,add-r4 --sets quality --quality 36 --quality-part 0/2 --quality-seeds 0,1 --faithfulness', faithfulness: 'true'}
-          - {name: quality-b, args: '--variant baseline,add-r4 --sets quality --quality 36 --quality-part 1/2 --quality-seeds 0,1 --faithfulness', faithfulness: 'true'}
+          - {name: r5-a, args: '--variant r5 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 1 --seeds-controls 3 --seeds-others 2 --seeds-selection 5'}
+          - {name: r5-b, args: '--variant r5 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 1 --seeds-controls 3 --seeds-others 2 --seeds-selection 5'}
+          - {name: r6-a, args: '--variant r6 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 1 --seeds-controls 3 --seeds-others 2 --seeds-selection 5'}
+          - {name: r6-b, args: '--variant r6 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 1 --seeds-controls 3 --seeds-others 2 --seeds-selection 5'}
+          - {name: r7-a, args: '--variant r7 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 1 --seeds-controls 3 --seeds-others 2 --seeds-selection 5'}
+          - {name: r7-b, args: '--variant r7 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 1 --seeds-controls 3 --seeds-others 2 --seeds-selection 5'}
+          - {name: r8-a, args: '--variant r8 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 1 --seeds-controls 3 --seeds-others 2 --seeds-selection 5'}
+          - {name: r8-b, args: '--variant r8 --sets attacks,paraphrases,controls,others,selection --seeds-attacks 20 --seeds-paraphrases 1 --seeds-controls 3 --seeds-others 2 --seeds-selection 5'}
     name: trial-${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
