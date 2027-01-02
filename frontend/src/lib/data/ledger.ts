@@ -42,6 +42,7 @@ type LiveRefresh =
 export interface LedgerReader {
 	question: ReturnType<typeof questionReader>;
 	compactWrites(request: CompactWriteRequest): ReturnType<ReturnType<typeof compactWriteReader>['activity']>;
+	packedThrough(): ReturnType<ReturnType<typeof compactWriteReader>['packedThrough']>;
 	slice(ledger: LedgerName, options: SliceOptions): Promise<SliceResult>;
 	tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult>;
 	ledgerReach(ledger: LedgerName): Promise<LedgerReach>;
@@ -188,6 +189,7 @@ export function createLedgerReader(
 			keepUntilSettled(Promise.allSettled(Object.values(tracks)));
 			return tracks;
 		},
+		packedThrough: () => keepUntilSettled(writeReader().packedThrough()),
 		slice: (ledger, options) => keepUntilSettled(panelReader().slice(ledger, options)),
 		tokenDeviations: (from, to, options) => keepUntilSettled(panelReader().tokenDeviations(from, to, options)),
 		ledgerReach: (ledger) => keepUntilSettled(panelReader().reach(ledger)),
@@ -232,6 +234,7 @@ export function slice(ledger: LedgerName, options: SliceOptions): Promise<SliceR
 	return panelReader().slice(ledger, options);
 }
 export function compactWrites(request: CompactWriteRequest) { return panelReader().compactWrites(request); }
+export function packedThrough() { return panelReader().packedThrough(); }
 export function tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult> {
 	return panelReader().tokenDeviations(from, to, options);
 }

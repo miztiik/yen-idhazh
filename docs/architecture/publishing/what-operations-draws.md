@@ -119,9 +119,58 @@ ledger is no receipt, not an empty corpus. Partial coverage or a failed refresh
 preserves dated confirmed readings within the bounded read and explicitly states
 they are not current totals. Retry remains part of the route's shared retry.
 
+## Ledger storage and compaction coverage
+
+The Gardener tab leads with the Gardener panel, then Ledger storage, then Top
+ledgers, each full width. Sizes come from `stored_bytes`, which each compaction
+records on its row in the `gardener` ledger
+([the record](idhazh-gardener.md#the-record)), so sizes start on the first wake
+that records them; coverage and ledger counts use rows already recorded. The
+knobs are the `ledger_*` entries of `config/console/operations.json`, and growth
+takes its colour from the `ledger_growth` polarity: growth is bad, shrinking is
+good. The largest ledgers take the five segment colours in size order, and a
+ledger keeps its colour in both ledger panels.
+
+- **Ledger storage (`ledger-storage`):** one stack a day, in bytes or as a share
+  of the day, over every ledger the Gardener compacts. Test-run copies of
+  ledgers share one row, test runs, which is not counted as a ledger.
+  Ledgers that are never compacted have no recorded size. Only the
+  `ledger_stack_series` largest ledgers are stacked; the key counts the rest as
+  Other. Two headline figures, each with its change on the day before: the day's
+  total (marked partial when a ledger that reported earlier is missing) and the
+  share of it the stacked ledgers hold.
+- **Top ledgers (`ledger-ranking`):** a pill for each of the top
+  `ledger_top_shown` ledgers by percent growth over the window, or by size, with
+  its size, growth and whether it is compacted, and one line per ledger over the
+  window's days: percent change since its first reading, or size on a log axis,
+  because sizes differ by orders of magnitude. A triangle
+  marks a day whose growth is more than `ledger_deviation_sd` sample standard
+  deviations above (up) or below (down) that ledger's average daily growth in the
+  window, once it has `ledger_deviation_min_changes` days of growth. The growth
+  ranking leaves out ledgers under `ledger_growth_min_bytes`. A button lists
+  every ledger.
+
+A day with no reading is a gap, never a zero. A folder no compaction task owns
+does not appear in these panels.
+
+### Compaction coverage
+
+Two cards in the Gardener panel, each with a daily line: the share of all
+registered ledgers that are compacted, and their number, counted from the day
+each ledger family was onboarded. The share reads the newest packed day from
+every ledger's compact indexes and the latest compaction row. A ledger is not
+compacted when that day is older than `ledger_behind_after_days`, when its last
+compaction failed or was deferred, or when its index cannot be read; one with
+nothing packed yet counts as compacted. Ledgers kept as one file a day or as a
+folder are never compacted, so they always count against the share; each says
+whether its cleanup task (the task with the ledger's name) deletes old files,
+only rehearses, or does not exist. Every ledger that is not compacted is listed
+under the cards. With no packed day for any ledger the card says no compacted
+data could be read, rather than showing a share.
+
 ## Horizontal tabs, route readiness, and active-tab-only reads
 
-Operations groups its five configured panels into four horizontal underline tabs
+Operations groups its configured panels into five horizontal underline tabs
 (`RouteTabs.svelte`, rendered as clean full-path links with `14px` icons under
 `/console/operations/[[tab]]/`, backed by static fallback entry documents for
 each tab so direct loads and reloads return HTTP `200` on GitHub Pages):
@@ -129,7 +178,8 @@ each tab so direct loads and reloads return HTTP `200` on GitHub Pages):
 - `/console/operations/publication/` (**Pages & Live**, default for `/console/operations/`, icon `zap`): `pages-publication` and `live-telemetry`.
 - `/console/operations/corpus/` (**Corpus**, icon `layers`): `corpus-harvester`.
 - `/console/operations/council/` (**Council**, icon `council`): `council-runs`.
-- `/console/operations/gardener/` (**Gardener**, icon `gardener-compact`): `gardener-activity`.
+- `/console/operations/gardener/` (**Gardener**, icon `gardener-compact`): `gardener-activity`, `ledger-storage` and `ledger-ranking`.
+- `/console/operations/thinkle/` (**Thinkle**, icon `lab`): `thinkle`.
 
 Direct links such as `/console/operations/gardener/` open straight on that tab,
 legacy `?tab=<id>` bookmarks redirect cleanly to the corresponding full path,
@@ -204,17 +254,25 @@ workflow that writes no task records cannot be counted from this ledger.
 
 The header puts the pin, loading status, Query and Refresh beside the title.
 Refresh rereads the task ledger; archive footer checks remain independent.
-The summary strip (`GardenerActivity.svelte`) separates:
+The summary row (`GardenerActivity.svelte`) holds four cards, two to a row on
+narrower screens:
 
-1. **Tasks finished:** Active tasks finished (`exhausted / live`) across the reported attempts on the inspected UTC day, reporting shard slots, and the day-over-day completion delta.
-2. **Clean daily runs:** Share of readable days where each reported attempt has all configured shard reports and every active task finished cleanly, alongside partial, failed/missing, awaiting, and unread day counts.
-3. **Archive rollups:** Date-only last written dates and covered periods for `Monthly` (single storage cylinder icon) and `Yearly` (double-stacked storage cylinder icon) coarse compaction packs.
+1. **Compacted** and 2. **Ledgers** (`CompactionCoverage.svelte`): see
+   [compaction coverage](#compaction-coverage).
+3. **Daily runs:** Active tasks finished (`exhausted / live`) on the inspected
+   UTC day and the share of readable days that were clean, where each reported
+   attempt has all configured shard reports and every active task finished
+   cleanly. Its line shows the share of tasks finished each day; a day with no
+   run reads zero. Shard slots and day states show on the horizon below.
+4. **Archive runs:** Date-only last written dates and covered periods for `Monthly` (single storage cylinder icon) and `Yearly` (double-stacked storage cylinder icon) coarse compaction packs, and for `Squash` (a swept bin with red lines) the day the [history squash](idhazh-gardener.md) last pushed, with its cadence. The squash date comes from the configured corpus's `squash-main-history.meta.json` when the site is built; the cadence comes from its Gardener declaration.
 
 The UTC horizon (`GardenerHorizon.svelte`) draws one ordered shard matrix per
 reported attempt, oldest to newest within the day. Busy days widen to hold
 their matrices; the chart scrolls sideways without a visible scrollbar
 rather than hiding attempts in long windows. Neutral counts sit under one
-rule beneath the matrices. The coarse rollup track and date axis follow.
+rule beneath the matrices. The rollup track below marks the days with a monthly
+or yearly pack or a history squash, then comes the date axis. A squash day is
+one the stamp names or the Gardener record files a squash row for.
 Every shard cell, legend entry, hover tooltip row (`ChartTooltip.svelte`), and
 receipt item shares one `12x12` vector mark vocabulary (`GardenerMark.svelte`) so
 color never carries meaning alone:
@@ -226,6 +284,7 @@ color never carries meaning alone:
 - **Deferred (`deferred`):** Amber outline square (`operation_deferred`) with a centered solid amber upward triangle (inset clear of the frame) when an upstream prerequisite or unreadable pack blocked progress.
 - **Recovery (`recovered`):** Plum outline square (`operation_recovered`) with a centered solid plum diamond (inset clear of the frame), drawn directly inside the recovering shard's matrix cell as well as the legend, tooltip, and receipt.
 - **Monthly / Yearly rollups (`monthly`, `yearly`):** Single compact storage cylinder vs double-stacked storage cylinder (`operation_written`), verified from coarse Parquet footer metadata without daily per-ledger range reads.
+- **Squash (`squash`):** A bin with three red lines beside it (`operation_failed`), for the day main's history was squashed.
 - **No run (`no-run`, `missing`):** Hollow coral-red outline square (`operation_no_run`) for a missing shard or a covered UTC day with zero reported runs.
 - **Awaiting data (`awaiting`, `outside`):** Hollow neutral grey outline square (`chart_axis`) for the current UTC day before its scheduled wake reports or dates before the ledger began.
 - **Unavailable (`unavailable`):** `135deg` neutral grey hatched square when a needed index or Parquet file could not be read.

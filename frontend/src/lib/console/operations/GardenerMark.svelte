@@ -59,6 +59,12 @@
 			<path d="M1.5 2.8V6.0C1.5 7.0 3.5 7.7 6 7.7C8.5 7.7 10.5 7.0 10.5 6.0V2.8" fill="none" stroke="var(--operation-written)" stroke-width="1.2" />
 			<path d="M1.5 6.0V9.1C1.5 10.1 3.5 10.8 6 10.8C8.5 10.8 10.5 10.1 10.5 9.1V6.0" fill="none" stroke="var(--operation-written)" stroke-width="1.2" />
 		</svg>
+	{:else if kind === 'squash'}
+		<!-- A bin swept by three lines, cropped and stroked to weigh the same as the rollup marks. -->
+		<svg viewBox="2 1.2 20 20" aria-hidden="true" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+			<path d="M7.2 4.6H8.8M3.2 7H12.8M4.2 7V16.2Q4.2 17.8 5.8 17.8H10.2Q11.8 17.8 11.8 16.2V7" stroke="var(--color-text-secondary)" />
+			<path d="M16.2 9H20.8M16.2 13H19.8M16.2 17H17.8" stroke="var(--operation-failed)" />
+		</svg>
 	{/if}
 </span>
 
