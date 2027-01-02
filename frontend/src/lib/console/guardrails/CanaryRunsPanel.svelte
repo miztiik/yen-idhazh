@@ -6,7 +6,7 @@
 	import { statusBlocks, type StatusBlockItem } from '$lib/charts/d3/statusBlocks';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartLabels } from '$lib/charts/label-context';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
@@ -67,14 +67,14 @@
 
 <Panel id="canary-runs" title="Canary runs" wide actionsOnTitle loading={panelState === 'loading'}>
 	{#snippet titleHelp()}
-		<ChartMethod label="How canary runs work">
+		<ExplainTip label="How canary runs work">
 			{#snippet children()}
 				<p>Each digest run first plants the canaries with no result that day. Once all have one, a run repeats a few
 					web-page ones.</p>
 				<p>By day, each square is one canary's worst result. By run, each column of squares is one digest run. Times
 					are UTC.</p>
 			{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 	{/snippet}
 	{#snippet actions()}
 		{#if pinnedAt >= 0 && chosen}

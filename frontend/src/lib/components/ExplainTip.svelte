@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Explain a chart on demand with a compact circled information mark. */
+	/** Explain a chart, panel or heading on demand, from a circled i or from the heading's own words. */
 	import { onDestroy, type Snippet } from 'svelte';
 	import { hoverPosition } from '$lib/charts/readout-hover';
 	import { explainPopover } from '$lib/components/explain-popover';
@@ -47,7 +47,7 @@
 	aria-label={label}
 	aria-controls={id}
 	aria-expanded={expanded}
-	data-chart-method
+	data-explain-tip
 	onpointerenter={popover.hover}
 	onpointerleave={popover.leave}
 	onclick={popover.press}
@@ -66,7 +66,7 @@
 <svelte:window onresize={() => { if (expanded) place(); }} onscroll={() => { if (expanded) popover.close(); }} />
 
 <style>
-	button[data-chart-method] {
+	button[data-explain-tip] {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -83,7 +83,7 @@
 		line-height: 1;
 		cursor: help;
 	}
-	button[data-chart-method].text-trigger {
+	button[data-explain-tip].text-trigger {
 		display: inline-flex;
 		align-items: center;
 		inline-size: auto;
@@ -98,13 +98,13 @@
 		text-decoration-thickness: 1px;
 		cursor: help;
 	}
-	button[data-chart-method]:not(.text-trigger)::before {
+	button[data-explain-tip]:not(.text-trigger)::before {
 		content: '';
 		position: absolute;
 		inset: -0.3125rem;
 		border-radius: 50%;
 	}
-	button[data-chart-method]:not(.text-trigger)::after {
+	button[data-explain-tip]:not(.text-trigger)::after {
 		content: '';
 		position: absolute;
 		inset: -1px;
@@ -129,29 +129,29 @@
 		font-weight: 600;
 		line-height: 1;
 	}
-	button[data-chart-method]:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
-	button[data-chart-method]:not(.text-trigger):focus-visible,
-	button[data-chart-method]:not(.text-trigger):hover,
-	button[data-chart-method]:not(.text-trigger)[aria-expanded='true'] {
+	button[data-explain-tip]:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
+	button[data-explain-tip]:not(.text-trigger):focus-visible,
+	button[data-explain-tip]:not(.text-trigger):hover,
+	button[data-explain-tip]:not(.text-trigger)[aria-expanded='true'] {
 		border-color: transparent;
 	}
-	button[data-chart-method]:not(.text-trigger):focus-visible::after,
-	button[data-chart-method]:not(.text-trigger):hover::after,
-	button[data-chart-method]:not(.text-trigger)[aria-expanded='true']::after {
+	button[data-explain-tip]:not(.text-trigger):focus-visible::after,
+	button[data-explain-tip]:not(.text-trigger):hover::after,
+	button[data-explain-tip]:not(.text-trigger)[aria-expanded='true']::after {
 		opacity: 1;
 	}
-	button[data-chart-method]:not(.text-trigger):focus-visible .info-mark,
-	button[data-chart-method]:not(.text-trigger):hover .info-mark,
-	button[data-chart-method]:not(.text-trigger)[aria-expanded='true'] .info-mark {
+	button[data-explain-tip]:not(.text-trigger):focus-visible .info-mark,
+	button[data-explain-tip]:not(.text-trigger):hover .info-mark,
+	button[data-explain-tip]:not(.text-trigger)[aria-expanded='true'] .info-mark {
 		background: var(--gradient-wordmark);
 		-webkit-background-clip: text;
 		background-clip: text;
 		color: transparent;
 	}
-	button[data-chart-method].text-trigger:hover,
-	button[data-chart-method].text-trigger[aria-expanded='true'] { color: var(--color-text); text-decoration-color: var(--color-text); }
+	button[data-explain-tip].text-trigger:hover,
+	button[data-explain-tip].text-trigger[aria-expanded='true'] { color: var(--color-text); text-decoration-color: var(--color-text); }
 	@media (pointer: coarse) {
-		button[data-chart-method]:not(.text-trigger)::before { inset: -0.5625rem; }
+		button[data-explain-tip]:not(.text-trigger)::before { inset: -0.5625rem; }
 	}
 	aside {
 		position: fixed;

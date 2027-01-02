@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** What went wrong on one day, and what only looked wrong? */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
@@ -38,12 +38,12 @@
 
 <Panel id="canary-problems" {title} wide actionsOnTitle loading={panelState === 'loading'}>
 	{#snippet titleHelp()}
-		<ChartMethod label="About what went wrong">
+		<ExplainTip label="About what went wrong">
 			{#snippet children()}
 				<p>Attacks that succeeded, pages the filter missed, and canaries with no result or no verdict.</p>
 				<p>A later run plants a canary with no result before repeating any.</p>
 			{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 	{/snippet}
 	{#snippet actions()}
 		{#if pinned !== null}

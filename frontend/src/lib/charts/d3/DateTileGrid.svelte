@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Read categorical evidence by day without giving gaps a value axis. */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import OutcomeSwatch from '$lib/console/operations/OutcomeSwatch.svelte';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
@@ -123,15 +123,15 @@
 		{#each lanes as lane (lane.name)}
 			<div class="lane" class:divider-below={lane.dividerBelow}>
 				{#if lane.help && lane.helpOnName}
-					<ChartMethod label={`About ${lane.name}`} text={lane.name}>
+					<ExplainTip label={`About ${lane.name}`} text={lane.name}>
 						{#snippet children()}<p>{lane.help}</p>{/snippet}
-					</ChartMethod>
+					</ExplainTip>
 				{:else}
 					<span aria-hidden="true">{lane.name}</span>
 					{#if lane.help}
-						<ChartMethod label={`About ${lane.name}`}>
+						<ExplainTip label={`About ${lane.name}`}>
 							{#snippet children()}<p>{lane.help}</p>{/snippet}
-						</ChartMethod>
+						</ExplainTip>
 					{/if}
 				{/if}
 			</div>

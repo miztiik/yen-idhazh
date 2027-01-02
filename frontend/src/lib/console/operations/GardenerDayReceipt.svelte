@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** What shard outcomes and task explanations belong to the inspected Gardener attempt? */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import type { CompactWrite } from '$lib/data/compact-write-footer';
 	import { isDay } from '$lib/data/slice-shapes';
 	import { longDate } from '$lib/format';
@@ -137,12 +137,12 @@
 					<div class="event-title-line">
 						<span class="event-mark"><GardenerMark kind="unavailable" size={11} /></span>
 						<strong>
-							<ChartMethod label="Explain Unavailable state" text="Telemetry unavailable">
+							<ExplainTip label="Explain Unavailable state" text="Telemetry unavailable">
 								{#snippet children()}
 									<strong><GardenerMark kind="unavailable" size={11} />Unavailable</strong>
 									<p>{GARDENER_HELP_COPY.unavailable}</p>
 								{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</strong>
 					</div>
 					<div class="event-desc">Could not load the compact Gardener summary file for {longDate(summary.day)}. Retry fetch or check connectivity.</div>
@@ -152,12 +152,12 @@
 					<div class="event-title-line">
 						<span class="event-mark"><GardenerMark kind="awaiting" size={11} /></span>
 						<strong>
-							<ChartMethod label="Explain Awaiting data state" text={summary.word}>
+							<ExplainTip label="Explain Awaiting data state" text={summary.word}>
 								{#snippet children()}
 									<strong><GardenerMark kind="awaiting" size={11} />{summary.word}</strong>
 									<p>{GARDENER_HELP_COPY.awaiting}</p>
 								{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</strong>
 					</div>
 					<div class="event-desc">{summary.detail}. Today's summary pack appears once reporting shards finish.</div>
@@ -167,12 +167,12 @@
 					<div class="event-title-line">
 						<span class="event-mark"><GardenerMark kind="no-run" size={11} /></span>
 						<strong>
-							<ChartMethod label="Explain No run state" text="No Gardener run recorded">
+							<ExplainTip label="Explain No run state" text="No Gardener run recorded">
 								{#snippet children()}
 									<strong><GardenerMark kind="no-run" size={11} />No run recorded</strong>
 									<p>{GARDENER_HELP_COPY.noRun}</p>
 								{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</strong>
 					</div>
 					<div class="event-desc">Action needed - expected daily wake produced zero shard records on {longDate(summary.day)}. Inspect workflow runs.</div>
@@ -219,12 +219,12 @@
 						<div class="event-title-line">
 							<span class="event-mark"><GardenerMark kind="monthly" size={11} /></span>
 							<strong>
-								<ChartMethod label="Explain Monthly archive rollup" text="Monthly archive rollup">
+								<ExplainTip label="Explain Monthly archive rollup" text="Monthly archive rollup">
 									{#snippet children()}
 										<strong><GardenerMark kind="monthly" size={12} />Monthly rollup</strong>
 										<p>{GARDENER_HELP_COPY.monthly}</p>
 									{/snippet}
-								</ChartMethod>
+								</ExplainTip>
 							</strong>
 							<span>&middot; {monthlyWrites.length} {monthlyWrites.length === 1 ? 'pack' : 'packs'} written</span>
 						</div>
@@ -239,12 +239,12 @@
 						<div class="event-title-line">
 							<span class="event-mark"><GardenerMark kind="yearly" size={11} /></span>
 							<strong>
-								<ChartMethod label="Explain Yearly archive rollup" text="Yearly archive rollup">
+								<ExplainTip label="Explain Yearly archive rollup" text="Yearly archive rollup">
 									{#snippet children()}
 										<strong><GardenerMark kind="yearly" size={12} />Yearly rollup</strong>
 										<p>{GARDENER_HELP_COPY.yearly}</p>
 									{/snippet}
-								</ChartMethod>
+								</ExplainTip>
 							</strong>
 							<span>&middot; {yearlyWrites.length} {yearlyWrites.length === 1 ? 'pack' : 'packs'} written</span>
 						</div>
@@ -274,12 +274,12 @@
 							<span class="event-task-code">{task.task}</span>
 							<span>&middot;</span>
 							{#if entry.help !== null}
-								<ChartMethod label={`Explain ${entry.word} for ${task.task}`} text={entry.word}>
+								<ExplainTip label={`Explain ${entry.word} for ${task.task}`} text={entry.word}>
 									{#snippet children()}
 										<strong><GardenerMark kind={entry.mark} size={11} />{entry.word}</strong>
 										<p>{entry.help}</p>
 									{/snippet}
-								</ChartMethod>
+								</ExplainTip>
 								{#if task.dryRun}<span class="task-facts">Dry run</span>{/if}
 							{:else}
 								<span>{entry.word}</span>

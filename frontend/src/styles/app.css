@@ -297,7 +297,7 @@ body {
 		background: var(--console-selected);
 	}
 }
-[data-surface='operator'] button:hover:not(:disabled, [data-chart-method], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option], [data-mobile-route-trigger], [data-mobile-window-trigger], [data-route-sheet-close]) {
+[data-surface='operator'] button:hover:not(:disabled, [data-explain-tip], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option], [data-mobile-route-trigger], [data-mobile-window-trigger], [data-route-sheet-close]) {
 	color: var(--color-accent-strong);
 	border-color: var(--color-accent);
 }

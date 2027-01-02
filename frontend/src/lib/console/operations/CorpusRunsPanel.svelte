@@ -3,7 +3,7 @@
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { lockReadoutHeight } from '$lib/charts/lock-readout-height';
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
@@ -167,7 +167,7 @@
 	wide
 >
 	{#snippet titleHelp()}
-		<ChartMethod label="How Corpus harvester works">
+		<ExplainTip label="How Corpus harvester works">
 			{#snippet children(_close)}
 				<p>
 					Holds up to {formatInt(corpusConfig.capacity_rows)} articles. When full,
@@ -182,7 +182,7 @@
 					% compares with the day before, at the same hour. Times are UTC{nextSlot === null ? '.' : `; next run ${nextSlot}.`}
 				</p>
 			{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 	{/snippet}
 
 	{#snippet actions()}
