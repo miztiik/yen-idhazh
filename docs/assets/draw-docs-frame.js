@@ -58,6 +58,11 @@
 		return pages.findIndex((page) => new URL(page.path, docsRoot).href === here.href);
 	}
 
+	function switchTheme() {
+		html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+		keepTheme(html.dataset.theme);
+	}
+
 	function themeButton() {
 		const button = el('button', { type: 'button', class: 'icon-button' });
 		const draw = () => {
@@ -67,8 +72,7 @@
 			button.title = 'Switch to the ' + next + ' theme';
 		};
 		button.addEventListener('click', () => {
-			html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
-			keepTheme(html.dataset.theme);
+			switchTheme();
 			draw();
 		});
 		draw();
@@ -87,19 +91,16 @@
 		return nav;
 	}
 
-	// The site's own menu, so a docs page leads where every other page does.
-	function siteMenu(siteHome, chatName) {
+	// The site's own menu, drawn when the site was built, so a docs page offers what every other page does.
+	function siteMenu(markup, siteHome) {
 		const button = el('button', { type: 'button', class: 'menu-button', popovertarget: 'site-menu', 'aria-label': 'Menu', title: 'Menu' },
 			el('span', { class: 'burger', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')));
-		const links = [
-			chatName && [chatName, 'curious-chat/'],
-			['Console', 'console/'],
-			['Docs', 'docs/'],
-			['Labs', 'lab/small-model-tests/'],
-			["Today's digest", './']
-		].filter(Boolean);
-		const menu = el('nav', { id: 'site-menu', class: 'site-menu', popover: '', 'aria-label': 'Site menu' },
-			...links.map(([label, path]) => el('a', { href: new URL(path, siteHome).href }, label)));
+		const holder = document.createElement('template');
+		holder.innerHTML = markup;
+		const menu = holder.content.firstElementChild;
+		for (const link of menu.querySelectorAll('a[href]')) link.href = new URL(link.getAttribute('href'), siteHome).href;
+		for (const image of menu.querySelectorAll('img[src]')) image.src = new URL(image.getAttribute('src'), siteHome).href;
+		menu.querySelector('[data-theme-toggle]').addEventListener('click', switchTheme);
 		return [button, menu];
 	}
 
@@ -115,11 +116,12 @@
 
 		const header = el('header', { class: 'site-bar docs-header' },
 			el('div', { class: 'identity' },
-				...(siteHome ? siteMenu(siteHome, site.chat) : []),
+				...(siteHome ? siteMenu(site.menu, siteHome) : []),
 				el('a', { class: 'wordmark', href: siteHome ?? home }, 'Yen Idhazh'),
 				el('span', { class: 'bar-rule', 'aria-hidden': 'true' }),
 				el('a', { class: 'bar-label', href: home }, 'Docs')),
-			themeButton());
+			// The site's menu holds the theme switch; a checkout has no menu, so its bar does.
+			...(siteHome ? [] : [themeButton()]));
 
 		const rail = el('nav', { id: 'docs-rail', class: 'docs-rail', popover: '', 'aria-label': 'Docs' });
 		const contents = el('button', { type: 'button', class: 'contents-button', popovertarget: 'docs-rail' },

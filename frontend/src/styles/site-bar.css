@@ -144,16 +144,47 @@
 	gap: var(--space-3);
 	min-block-size: 2.75rem;
 	inline-size: 100%;
+	border: 0;
 	border-radius: var(--radius-md);
 	padding-inline: var(--space-3);
+	background: transparent;
 	color: inherit;
+	font: inherit;
 	text-align: start;
 	text-decoration: none;
+	cursor: pointer;
 }
 
 .site-menu a:hover,
 .site-menu [data-theme-toggle]:hover {
 	background: var(--tint-accent);
+}
+
+.site-menu .mark {
+	display: inline-flex;
+	flex: none;
+}
+
+.site-menu .icon {
+	flex: none;
+}
+
+.site-menu hr {
+	margin: 0 var(--space-2);
+	border: 0;
+	border-block-start: 1px solid var(--color-rule);
+}
+
+.site-menu [data-theme-toggle] .icon {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	color: var(--color-accent);
+}
+
+/* A page drawn without the app carries both theme rows; the theme in force picks one. */
+[data-theme='dark'] .site-menu .on-light,
+[data-theme='light'] .site-menu .on-dark {
+	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

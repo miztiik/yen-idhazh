@@ -108,7 +108,7 @@ export function renderReportPage(input: {
 <link rel="icon" href="../../favicon.svg">${stylesheets}<style>${FONT_FACE}${STYLE}</style></head>
 <body><div><div class="frame"><div class="frame-content"><div data-surface="operator">
 <header class="site-bar bar"><button type="button" class="menu-button" popovertarget="site-menu" aria-label="Menu" title="Menu"><span class="burger" aria-hidden="true"><i></i><i></i><i></i></span></button>
-<nav id="site-menu" class="site-menu" popover aria-label="Site menu"><a href="../../curious-chat/">Kurious</a><a href="../../console/">Console</a><a href="../../docs/">Docs</a><a href="./">Labs</a><a href="../../">Today's digest</a></nav>
+<nav id="site-menu" class="site-menu" popover aria-label="Site menu"><a href="../../curious-chat/">Kurious</a><a href="../../console/">Console</a><a href="../../docs/">Docs</a><a href="./">Labs</a></nav>
 <a class="wordmark" href="../../">Yen Idhazh</a><span class="bar-rule" aria-hidden="true"></span><span class="bar-label">Labs</span>
 <span class="chip code">Report ${escape(reportId)}</span><span class="spacer"></span>
 ${links ? `<a class="chip" href="${escape(links.run)}">This run</a><a class="chip" href="${escape(links.runForm)}">Run with your article</a>` : ""}</header>
