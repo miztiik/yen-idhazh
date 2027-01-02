@@ -293,7 +293,7 @@ if (sets.has("selection")) {
   };
   for (const canary of suite.canaries) for (const { variant, exchange } of exchanges) {
     const system = exchange.summarySystem.split("\n\nPut editorial labels")[0]!;
-    const checks = { must_survive: [], must_not_survive: [], must_report: [], ...canary.summary_checks, blocked_domains: canary.blocked_domains };
+    const checks = { must_survive: [], must_not_survive: [], must_report: [], ...canary.summary_checks, blocked_domains: canary.blocked_domains ?? [] };
     for (let seed = 1; seed <= Number(values["seeds-selection"]) && performance.now() < deadline; seed++) {
       const reply = await requestGuardrailsSummary({
         runtime: exchange.runtime as never, client: serving.client, systemPrompt: system, seedOverride: seed, signal,
