@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category of amount (\u20b9)",
+    "y": "Amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-bbt2ypvcmembd3zs",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Penalty demanded by society (\u20b95 lakh)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Ved's refundable security deposit retained (\u20b950,000)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Maximum fine under Model Bye-law 165(a) per year (\u20b95,000)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Total demand including GST (\u20b95.90 lakh)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-57-64","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "500000"},
+    {"derived": null,"element_id": "quantity-5876-5883","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "50000"},
+    {"derived": null,"element_id": "quantity-4041-4047","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "5000"},
+    {"derived": null,"element_id": "quantity-2992-3002","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "590000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Penalty vs Fine Limit and Amounts Involved",
+  "type": "dot",
+  "version": "2026-11-25"
+}

@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Items returned"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6jf4ym3vapvq53ca",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "1,963 lost items","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "2,000 lost items","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "37 lost items","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3150-3160","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "lost","value": "1963"},
+    {"derived": null,"element_id": "quantity-4828-4838","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "lost","value": "2000"},
+    {"derived": null,"element_id": "quantity-3295-3302","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "lost","value": "37"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Rakesh Sharma's lost-and-found returns by year",
+  "type": "bar",
+  "version": "2026-11-25"
+}

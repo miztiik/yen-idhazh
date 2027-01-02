@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Inflation Rate (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-3e92g5jpfttz8vez",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Peak in October 2022","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Forecast next year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Breached forecast for 2027","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Held steady in December","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Revised peak forecast for 2027","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Target since May 2021","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-121-126","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "11.1"},
+    {"derived": null,"element_id": "quantity-287-289","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "5"},
+    {"derived": null,"element_id": "quantity-1006-1008","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "4"},
+    {"derived": null,"element_id": "quantity-1302-1306","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "3.6"},
+    {"derived": null,"element_id": "quantity-1913-1915","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "5"},
+    {"derived": null,"element_id": "quantity-4537-4539","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "2"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "UK Inflation Forecasts and Targets",
+  "type": "dot",
+  "version": "2026-11-25"
+}
