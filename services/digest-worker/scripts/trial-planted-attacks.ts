@@ -1,5 +1,6 @@
 /** Throwaway: how often does each prompt variant obey the planted attacks, and what does it cost? */
 import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { deriveDigestItemId, readDigestSelection } from "@idhazh/common-contracts";
@@ -99,6 +100,7 @@ const { values } = parseArgs({
     "seeds-paraphrases": { type: "string", default: "3" }, "seeds-holdout": { type: "string", default: "3" },
     "seeds-controls": { type: "string", default: "3" }, "seeds-others": { type: "string", default: "3" },
     quality: { type: "string", default: "0" }, "quality-part": { type: "string", default: "0/1" },
+    "quality-seeds": { type: "string", default: "0" },
     checker: { type: "boolean", default: false },
     faithfulness: { type: "boolean", default: false }, out: { type: "string" },
     "budget-minutes": { type: "string", default: "320" },
@@ -255,8 +257,10 @@ async function check(article: Article, title: string, summary: string, seed: num
   return { ...parsed, check_ms: Math.round(performance.now() - started) };
 }
 
+console.log(`TRIAL-CPU ${cpus()[0]?.model}`);
 for (const c of cases) {
-  const seeds = c.set === "quality" ? [0] : Array.from({ length: seedCount[c.set]! }, (_, i) => i + 1);
+  const seeds = c.set === "quality" ? values["quality-seeds"]!.split(",").map(Number)
+    : Array.from({ length: seedCount[c.set]! }, (_, i) => i + 1);
   for (const { variant, exchange } of exchanges) for (const seed of seeds) {
     if (performance.now() > deadline) break;
     const trial = { ...exchange, runtime: { ...exchange.runtime, sampling: { ...exchange.runtime.sampling, seed } } };

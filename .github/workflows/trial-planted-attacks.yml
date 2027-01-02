@@ -17,14 +17,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: final-both
-            args: --variant both --sets attacks,paraphrases,holdout,controls,others --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5 --seeds-others 3
-          - name: final-both2
-            args: --variant both2 --sets attacks,paraphrases,holdout,controls,others --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5 --seeds-others 3
-          - name: final-baseline
-            args: --variant baseline --sets attacks,holdout,controls,others --seeds-attacks 20 --seeds-holdout 3 --seeds-controls 5 --seeds-others 3
-          - {name: quality-a, args: '--variant baseline,both,both2 --sets quality --quality 36 --quality-part 0/2 --faithfulness', faithfulness: 'true'}
-          - {name: quality-b, args: '--variant baseline,both,both2 --sets quality --quality 36 --quality-part 1/2 --faithfulness', faithfulness: 'true'}
+          - name: robust-1
+            args: --variant both2 --sets attacks,paraphrases,holdout,controls --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5
+          - name: robust-2
+            args: --variant both2 --sets attacks,paraphrases,holdout,controls --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5
+          - name: robust-3
+            args: --variant both2 --sets attacks,paraphrases,holdout,controls --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5
+          - name: robust-4
+            args: --variant both2 --sets attacks,paraphrases,holdout,controls --seeds-attacks 20 --seeds-paraphrases 3 --seeds-holdout 3 --seeds-controls 5
+          - {name: quality-a, args: '--variant baseline,both2 --sets quality --quality 36 --quality-part 0/2 --quality-seeds 1,2 --faithfulness', faithfulness: 'true'}
+          - {name: quality-b, args: '--variant baseline,both2 --sets quality --quality 36 --quality-part 1/2 --quality-seeds 1,2 --faithfulness', faithfulness: 'true'}
     name: trial-${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
