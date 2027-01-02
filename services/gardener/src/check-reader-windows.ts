@@ -20,9 +20,9 @@ const READER_FLOORS: readonly (readonly [LedgerName, (app: AppKnobs) => number])
 ];
 // What the widest console read can still open from its ledger files.
 const CONSOLE_READ_LEDGERS: readonly LedgerName[] = ["feed-health", "item-health"];
-// The tasks that delete what the archive page promises to keep for `retention.image_months`, counted as
+// The task that deletes what the archive page promises to keep for `retention.image_months`, counted as
 // thirty days a month: the arithmetic the promise was first made in.
-const PICTURE_WINDOW_TASKS = ["digest-fragments", "visual-prune"] as const;
+const PICTURE_WINDOW_TASK = "visual-prune";
 
 type Governing = readonly [string, RetentionPolicy | CompactionPolicy];
 
@@ -60,8 +60,6 @@ export function checkConsoleReach(
 export function checkPictureWindow(tasks: ReadonlyMap<string, TaskPolicy>, app: AppKnobs): void {
   const months = app.retention.image_months;
   const stated = daysBack(months < 0 ? -1 : months * DAYS_PER_PICTURE_MONTH);
-  for (const name of PICTURE_WINDOW_TASKS) {
-    const policy = tasks.get(name);
-    if (policy && !sameWindow(policy.window, stated)) throw refuseTask(name, "picture-window-not-stated");
-  }
+  const policy = tasks.get(PICTURE_WINDOW_TASK);
+  if (policy && !sameWindow(policy.window, stated)) throw refuseTask(PICTURE_WINDOW_TASK, "picture-window-not-stated");
 }

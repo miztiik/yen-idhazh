@@ -72,7 +72,7 @@ order, and introducing run. It records the correction time in `updated_at`
 and the run that generated the replacement in `updated_by_run`. The run
 manifest names the model that wrote the current words.
 
-Keep the original fragments and measurements. A recovery replay has only
+A correction leaves the original fragments and measurements unchanged. A recovery replay has only
 those fragments, so assembly refuses to rebuild a corrected edition from them.
 The corrected digest and manifest are the record to preserve. The correction
 also refreshes the affected search shard and publication inventory, and a

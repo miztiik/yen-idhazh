@@ -20,7 +20,7 @@ const published = (day: string, name: string): string => `frontend/public/digest
 
 const TREE: Record<string, string> = {};
 for (const run of ["2027-11-07-1", "2027-11-08-1", "2027-11-09-1", "2027-11-20-1"]) TREE[trace(run)] = `${JSON.stringify({ name: "item", run })}\n`;
-for (const day of ["2026-10-19", "2026-10-20", "2026-10-21", "2027-11-15"]) TREE[fragment(day)] = "{}\n";
+for (const day of ["2027-11-08", "2027-11-09", "2027-11-10", "2027-11-15"]) TREE[fragment(day)] = "{}\n";
 for (const [day, pictures] of Object.entries({ "2026-10-19": ["ai-0001.json", "ai-0002.json"], "2026-10-20": ["ai-0003.json"], "2026-10-21": ["ai-0004.json"], "2027-11-15": ["ai-0005.json"] })) {
   TREE[published(day, "digest.json")] = `{"date": "${day}"}\n`;
   TREE[published(day, "run.json")] = "{}\n";
@@ -31,7 +31,7 @@ TREE["frontend/public/publication.json"] = JSON.stringify(PublicationInventoryDe
 
 const RECORDED_REMOVALS: Record<string, string[]> = {
   traces: [trace("2027-11-07-1"), trace("2027-11-08-1")],
-  "digest-fragments": [fragment("2026-10-19"), fragment("2026-10-20")],
+  "digest-fragments": [fragment("2027-11-08"), fragment("2027-11-09")],
   "visual-prune": [published("2026-10-19", "ai-0001.json"), published("2026-10-19", "ai-0002.json"), published("2026-10-20", "ai-0003.json")],
 };
 // Only the picture task files a report, and it files it through the ledger door whether or not the pass is a dry run.

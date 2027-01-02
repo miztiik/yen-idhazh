@@ -80,8 +80,8 @@ Why each tree gets the age it has is
 | --- | --- | --- | --- |
 | `traces` | `state/traces` | 7 days, at most 500 files a pass | an item inspection reads recent trace detail; item health keeps its stage measurements |
 | `trials` | the configured `state/raw/traces/pipeline-tests/<case>` folders only | 90 days, report only | these JSONL spans are not Parquet ledgers; the trial compactions own the Parquet separately |
-| `digest-fragments` | `state/digest-fragments` | 390 days | 30 days times `retention.image_months`, the window the archive page states; past it a run's block of a day is a second copy nothing reads |
-| `visual-prune` | `frontend/public/digest` | 390 days, at most 200 files a pass | the same stated window. It deletes rendered charts only, and only those the publication inventory no longer names, and files a report of every pass into `visual-prunes` |
+| `digest-fragments` | `state/digest-fragments` | 5 days before today, and today | the published day keeps every story, so a run's block is a second copy once the day can gain no more runs. A re-run or recovery later than that, into a day with stories, is refused. The history squash then drops the deleted blocks from git |
+| `visual-prune` | `frontend/public/digest` | 390 days, at most 200 files a pass | 30 days times `retention.image_months`, the window the archive page states. It deletes rendered charts only, and only those the publication inventory no longer names, and files a report of every pass into `visual-prunes` |
 
 The trace task checks the newly expired UTC day and the preceding 90 days,
 oldest first. This fixed window catches delayed writes and missed wakes without
@@ -216,7 +216,7 @@ or review the job's `timeout-minutes`. After a timeout, check the committed
 checkpoint to see whether the cleanup landed.
 
 **Which switches are live.** `squash-main-history` ships `dry_run: false`, and so do
-the two live retention tasks above and every compaction, each compaction with
+the `traces`, `digest-fragments` and `visual-prune` retention tasks and every compaction, each compaction with
 `yearly_prune_enable: true` too;
 `services/gardener/test/bind-committed-declarations.test.ts` holds the compactions to that.
 The other retention declarations and the collection declaration ship
@@ -247,7 +247,7 @@ column ([how a refusal names its rule](#how-a-refusal-names-its-rule)).
 | The declaration that governs `seen`, `counterfactual-scores`, `published` or `holdout-pairs` keeping less than the days `collect.seen_window_days`, `lens_weights.window_days`, `collect.published_window_days` or `similarity.holdout_reach_days` reads back: its retention task while the ledger is on CSV, its compaction once it moves | A reader still opens those days. `collect.published_window_days` and `similarity.holdout_reach_days` are 730, or two years. A negative value reads every day and is refused under enabled finite pruning. A ledger no declaration governs is deleted by nothing, so it meets every floor | `window-under-reader-days` |
 | A check that needs a ledger `config/ledgers.json` does not register | Its folder is unknown, so no rule about it can be held | `ledger-not-registered` |
 | The compaction that governs `feed-health` or `item-health` keeping less than the widest console read selects | A panel blanks for a month that ran | `window-under-console-read` |
-| `digest-fragments` or `visual-prune` keeping anything but 30 days times `retention.image_months`, or anything but forever when that is `-1` | The archive page states that window to a reader | `picture-window-not-stated` |
+| `visual-prune` keeping anything but 30 days times `retention.image_months`, or anything but forever when that is `-1` | The archive page states that window to a reader | `picture-window-not-stated` |
 | A compaction not called `compact-<folder>`, or `compact-trial-<folder>` for trial roots, where `<folder>` is its ledger's door folder with each `/` written `-` | One compaction a ledger folder, found by name, and separate names keep trial retention from governing production | `compaction-misnamed` |
 | A production compaction whose `state_roots` is not `["state"]` | A compaction of trial roots is named for them | `state-roots-not-state` |
 | A trial compaction whose roots are not trial roots, or whose ownership differs from the ledger's raw and compact folders under those roots | The declaration cannot pack or delete another ledger's paths | `trial-roots-not-trial`, `trial-owns-not-its-folders` |
