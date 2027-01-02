@@ -254,6 +254,19 @@ test("each diversity coefficient changes its own term and is read on a new invoc
   }
 });
 
+test("the limit is a ceiling: picking stops below the minimum score and records why", async () => {
+  const data = await fixture();
+  const records = freeze([candidate(1, 1), candidate(2, 1), candidate(3, 1), candidate(4, 1, "main", "main.example", 1)]);
+  const result = selectDiverseArticles(records, records.length, data.diversity, 0.9);
+  expect(ids(result.chosen.map(({ record }) => record))).toEqual(ids(records.slice(0, 2)));
+  expect(result.losses).toEqual([
+    { record: records[2]!, reason: "REJECTED_BELOW_MINIMUM_SCORE" },
+    { record: records[3]!, reason: "REJECTED_DUPLICATE_CANONICAL_CARRIER" },
+  ]);
+  expect(selectDiverseArticles(records, records.length, data.diversity, result.chosen[1]!.score).chosen).toHaveLength(2);
+  expect(selectDiverseArticles(records, 1, data.diversity, 0.9).losses[0]!.reason).toBe("REJECTED_GLOBAL_CAPACITY_REACHED");
+});
+
 test("non-finite computed scores, invalid limits and invalid policies fail explicitly", async () => {
   const data = await fixture();
   for (const base_score of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {

@@ -27,7 +27,6 @@ import { checkCandidateDay, runCandidateSiteGates } from "./run-candidate-site-g
 import { stageDigestCandidate } from "./stage-digest-candidate";
 import type { DigestStagingRegistrations } from "./stage-digest-candidate";
 import { stageDigestConsole } from "./stage-digest-console";
-import type { createDigestCorpusStager } from "./stage-digest-corpus";
 import { stageDigestObservations } from "./stage-digest-observations";
 import { stageDigestRunShards } from "./stage-digest-run-shards";
 import { stageDigestSourceHealth } from "./stage-digest-source-health";
@@ -49,7 +48,6 @@ export async function preparePublisherCandidate(input: {
   config: PublisherExecutionConfig;
   admission: AdmittedDigestInput;
   writer: WriterIdentity;
-  source: "current" | "retained" | "handoff";
   mode: "publish" | "check-only";
   assemblySettings: Settings;
   recordSettings: RecordSettings;
@@ -60,7 +58,6 @@ export async function preparePublisherCandidate(input: {
   landedEvidence?: Readonly<Record<string, number>>;
   /** Admitted Work files the console band reads even when they are not on the base. */
   workFiles?: readonly { path: string; bytes: Uint8Array }[];
-  corpus: ReturnType<typeof createDigestCorpusStager>;
   performance: PublisherPerformance;
   limits: PublisherBaseLimits;
   control: PublisherBaseControl & { signal: AbortSignal };
@@ -76,7 +73,7 @@ export async function preparePublisherCandidate(input: {
   const assembly = { ...input.assemblySettings, completedAt: input.completedAt };
   const base = {
     ...verified.base, publishedUrlKeys: verified.publishedUrlKeys,
-    monthDays: verified.monthDays, chartPaths: verified.chartPaths, scoreRows: [], healthRows: [],
+    monthDays: verified.monthDays, chartPaths: verified.chartPaths,
   };
   const inspection = inspectVerifiedDigestCandidate({ admission, assembly, base }, base);
   const draft = assembleDigestDay({
@@ -147,7 +144,6 @@ export async function preparePublisherCandidate(input: {
     sourceHealthDays: sourceHealthDays(sourceConfig, input.completedAt.slice(0, 10)),
     ...(input.workFiles === undefined ? {} : { workFiles: input.workFiles }),
   });
-  const candidateBase = { ...base, scoreRows: observations.scoreRows.rows, healthRows: observations.healthRows.rows };
   const policy = projectTopStoriesPolicy(JSON.parse(await readFile(join(configRoot, "idhazh.json"), "utf8")));
 
   async function produce(cluster: Parameters<typeof stageStoryClustersEvidence>[0]["cluster"] | null, signal: AbortSignal) {
@@ -157,7 +153,7 @@ export async function preparePublisherCandidate(input: {
     const result = await publishVerifiedDigestDay({
       snapshot, history,
       candidate: {
-        admission, base: candidateBase, assembly,
+        admission, base, assembly,
         search: {
           root: snapshot.repositoryRoot, run: prepared.startup.run,
           operation: prepared.startup.run.context, encoder: { model_id: model.classification_encoding.model_id },
@@ -218,11 +214,9 @@ export async function preparePublisherCandidate(input: {
       compaction: { compactionLagDays: NO_QUEUED_ROWS, rowsUncompacted: NO_QUEUED_ROWS, coversThrough: date },
       signal,
     });
-    const corpus = input.mode === "publish"
-      ? await input.corpus({ snapshot, writer, date, control, source: input.source }) : null;
     const delivery = await prepareDigestDelivery({
       snapshot, candidate: staged, observations, runShards, published, story, topStories,
-      console, sourceHealth, corpus, writer, signal,
+      console, sourceHealth, writer, signal,
       ...(input.landedEvidence === undefined ? {} : { landedEvidence: input.landedEvidence }),
     });
     if (input.firstCandidate) {

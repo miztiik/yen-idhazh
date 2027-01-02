@@ -1,172 +1,198 @@
-/** Does the rolling window spend only verified monthly replacements while retaining unchanged bytes? */
+/** Does quality-led replacement work at capacity, including mid-month and on weak days? */
 import { expect, test } from "bun:test";
-import { createHash } from "node:crypto";
-import { CORPUS_VERSION, CorpusSnapshotSchema } from "../src/declare-corpus-contracts";
-import type { CorpusRow } from "../src/declare-corpus-contracts";
-import { CorpusSettingsSchema } from "../src/load-corpus-settings";
-import { encodePart, prepareCorpusUpdate } from "../src/prepare-corpus-update";
-import type { VerifiedCorpus } from "../src/read-corpus-snapshot";
-import type { CorpusCandidate } from "../src/select-corpus-articles";
+import { ROLLING_CORPUS_VERSION, SCORED_CORPUS_ROW_VERSION } from "../src/declare-rolling-corpus";
+import type { RollingCorpusRow, ScoredCorpusRow } from "../src/declare-rolling-corpus";
+import { rotateCorpusArticles } from "../src/rotate-corpus-articles";
+import type { RollingCandidate } from "../src/rotate-corpus-articles";
+import { namedCorpusPart, readRollingCorpus } from "../src/read-rolling-corpus";
+import { packRollingCorpus } from "../src/pack-rolling-corpus";
+import { summarizeCorpusAge } from "../src/describe-corpus-snapshot";
+import { findLengthBand } from "../src/find-length-band";
 
-const settings = CorpusSettingsSchema.parse(await Bun.file(new URL("../../../config/corpus-harvester/harvest-corpus.json", import.meta.url)).json());
 const signal = new AbortController().signal;
-const row = (n: number): CorpusRow => ({
-  version: CORPUS_VERSION, url_key: createHash("sha256").update(String(n)).digest("hex"),
-  captured_at: new Date(Date.UTC(2026, 11, 1, 0, 0, n)).toISOString(), text: `Saved body ${n}`, truncated: false,
+const now = "2026-12-30T00:00:00Z";
+const policy = { capacityRows: 3, residenceDays: 30, graceDays: 7, headroomRows: 1,
+  minSubstanceWords: 100, nearCopyShare: 0.9, probeWords: 120, phraseWords: 5 };
+const resident = (text: string, admitted_at = "2026-12-12T00:00:00Z"):
+  Extract<RollingCorpusRow, { version: typeof ROLLING_CORPUS_VERSION }> => ({
+  version: ROLLING_CORPUS_VERSION, url_key: null, captured_at: admitted_at, admitted_at,
+  text, publisher_id: "frequent", substance_share: 0.6, truncated: false,
 });
-const candidate = (n: number, wordCount = 3, sourceId = `feed-${n}`): CorpusCandidate => ({
-  row: row(n), sourceId, wordCount,
+const candidate = (text: string, substanceWords = 130, publisher_id = "rare"): RollingCandidate => ({
+  row: { text, url_key: null, captured_at: now, publisher_id, truncated: false, substance_score: 1 },
+  substanceWords,
+});
+// Bodies of a chosen length with distinct words, so only the length and the score tell them apart.
+const body = (tag: string, words: number) => Array.from({ length: words }, (_, index) => `${tag}${index}`).join(" ");
+const held = (tag: string, words: number, substance_share: number, admitted_at = now) =>
+  ({ ...resident(body(tag, words), admitted_at), publisher_id: tag, substance_share });
+const arrival = (tag: string, words: number, score: number): RollingCandidate => {
+  const { row, substanceWords } = candidate(body(tag, words), words, tag);
+  return { row: { ...row, substance_score: score }, substanceWords };
+};
+const wordCounts = (rows: Iterable<RollingCorpusRow>) =>
+  [...rows].map(row => row.text.split(" ").length).sort((left, right) => left - right);
+
+test("length buckets end at their word edges", () => {
+  expect([500, 501, 1000, 1001].map(words => findLengthBand(body("w", words), [500, 1000]))).toEqual([0, 1, 1, 2]);
+  expect(findLengthBand(body("w", 1001), undefined)).toBe(0);
 });
 
-function prepare(
-  input: Omit<Parameters<typeof prepareCorpusUpdate>[0], "publishersByFeed">,
-  publishersByFeed: ReadonlyMap<string, string> = new Map(input.candidates.map(({ sourceId }) => [sourceId, sourceId])),
-) {
-  return prepareCorpusUpdate({ ...input, publishersByFeed });
-}
-
-function baseline(count: number, month = "2026-11", evictions = 0): VerifiedCorpus {
-  const parts = count === 0 ? [] : [encodePart(Array.from({ length: count }, (_, i) => row(i)))];
-  return {
-    manifestSha256: "a".repeat(64), parts,
-    snapshot: CorpusSnapshotSchema.parse({
-      version: CORPUS_VERSION, rows: count,
-      parts: parts.map(part => ({ sha256: part.sha256, rows: part.rows.length, bytes: part.bytes.byteLength })),
-      rotation_month: count === 0 ? null : month, month_capacity_rows: count === 0 ? null : settings.capacity_rows,
-      month_refresh_percent: count === 0 ? null : settings.monthly_refresh_percent,
-      opening_rows_remaining: count - evictions,
-      evicted_keys_this_month: Array.from({ length: evictions }, (_, i) => row(10000 + i).url_key),
-    }),
-  };
-}
-
-test("fill 30 vacancies and replace only the next 50 oldest articles from 80 fresh candidates", () => {
-  const result = prepare({
-    baseline: baseline(4970), candidates: Array.from({ length: 80 }, (_, i) => candidate(5000 + i)),
-    settings, month: "2026-12", signal,
+test("long articles that outscore short ones cannot keep them out of a bucket below its floor", () => {
+  const residents = ["a", "b", "c", "d", "e", "f"].map(tag => held(tag, 1100, 0.9));
+  const candidates = [arrival("long", 1100, 1.5), ...["x", "y", "z"].map(tag => arrival(tag, 100, 0.1))];
+  const run = (residenceDays: number) => rotateCorpusArticles({
+    residents, candidates, credit: null, now, force: false, signal,
+    policy: { ...policy, capacityRows: residents.length, residenceDays,
+      lengthBands: { words: [500, 1000], floorShare: 1 / 3 } },
   });
-  expect(result.newRows).toBe(80);
-  expect(result.evictedRows).toBe(50);
-  expect(result.snapshot.rows).toBe(5000);
-  expect(result.snapshot.opening_rows_remaining).toBe(4920);
-  expect(result.snapshot.evicted_keys_this_month).toEqual(Array.from({ length: 50 }, (_, i) => row(i).url_key));
-  expect(result.parts[0]!.rows[0]).toEqual(row(50));
+  // One replacement is accrued: it goes to the short bucket, not to the better long article.
+  expect(wordCounts(run(30).members)).toEqual([100, 1100, 1100, 1100, 1100, 1100]);
+  // With room for all, short articles stop at their floor of two; above it the score decides.
+  const roomy = run(1);
+  expect(wordCounts(roomy.members)).toEqual([100, 100, 1100, 1100, 1100, 1100]);
+  expect([...roomy.members].map(row => row.publisher_id)).toContain("long");
 });
 
-test("a full window spends only its 20 remaining positions and keeps the month's policy", () => {
-  const before = baseline(5000, "2026-12", 480);
-  const result = prepare({
-    baseline: before, candidates: Array.from({ length: 80 }, (_, i) => candidate(5000 + i)),
-    settings: { ...settings, monthly_refresh_percent: 50 }, month: "2026-12", signal,
+test("a full corpus never takes a length bucket below its floor", () => {
+  const old = "2026-11-01T00:00:00Z";
+  const short = { ...held("short", 100, 0, old), url_key: "a".repeat(64) };
+  const residents = [short, ...["b", "c", "d"].map(tag => held(tag, 1100, 0.9, old))];
+  const run = (candidates: RollingCandidate[], force = false, headroomRows = 0) => rotateCorpusArticles({
+    residents, candidates, credit: null, now, force, signal,
+    policy: { ...policy, capacityRows: residents.length, headroomRows,
+      lengthBands: { words: [500, 1000], floorShare: 0.25 } },
   });
-  expect(result.newRows).toBe(20);
-  expect(result.evictedRows).toBe(20);
-  expect(result.snapshot.month_refresh_percent).toBe(10);
-  expect(result.snapshot.evicted_keys_this_month.length).toBe(500);
+  // The short article is the weakest, and neither a stronger nor a forced long article takes its place.
+  expect([...run([arrival("new", 1100, 1.5)]).members]).toContain(short);
+  expect([...run([arrival("forced", 1100, 0)], true).members]).toContain(short);
+  const longer = arrival("longer", 1100, 1.5);
+  longer.row.url_key = short.url_key;
+  expect([...run([longer]).members]).toEqual(residents);
+  expect([...run([arrival("shorter", 100, 1)]).members]).not.toContain(short);
+  const thinned = run([], false, 1);
+  expect(thinned.members.size).toBe(residents.length - 1);
+  expect([...thinned.members]).toContain(short);
 });
 
-test("held bytes and same-month evictions cannot be readmitted, but a new month opens fresh policy", () => {
-  const before = baseline(5000, "2026-12", 500);
-  const unchanged = prepare({
-    baseline: before, candidates: [candidate(0), candidate(10000)], settings, month: "2026-12", signal,
+test("the age summary reads five points in days since each article joined", () => {
+  const rows = ["2026-12-30T00:00:00Z", "2026-12-28T00:00:00Z", "2026-12-20T00:00:00Z", "2026-12-29T12:00:00Z"]
+    .map((admitted, index) => resident(`story ${index}`, admitted));
+  expect(summarizeCorpusAge(rows, now)).toEqual({
+    age_days_min: 0, age_days_p25: 0.4, age_days_median: 1.3, age_days_p75: 4, age_days_max: 10,
   });
-  expect(unchanged.status).toBe("unchanged");
-  expect(unchanged.snapshot).toBe(before.snapshot);
-  expect(unchanged.parts[0]!.bytes).toBe(before.parts[0]!.bytes);
-  const next = prepare({
-    baseline: before, candidates: [candidate(10000)], settings: { ...settings, monthly_refresh_percent: 1 },
-    month: "2027-01", signal,
+  expect(summarizeCorpusAge([], now).age_days_median).toBeNull();
+});
+
+test("a full corpus admits a good article mid-month and gives an underrepresented publisher a tied slot", () => {
+  const residents = ["report on gardening", "autumn weather forecast", "annual reading festival"].map(text => resident(text));
+  const choices = [candidate("a new survey of nearby coastlines", 130, "frequent"), candidate("evidence from a glacial survey")];
+  const result = rotateCorpusArticles({ residents, candidates: choices, policy, credit: null, now, force: false, signal });
+  expect(result).toMatchObject({ newRows: 1, evictedRows: 1 });
+  expect([...result.members].at(-1)?.publisher_id).toBe("rare");
+  const sameInstant = rotateCorpusArticles({
+    residents: [...result.members], candidates: [choices[0]!], policy, credit: result.credit, now, force: false, signal,
   });
-  expect(next.newRows).toBe(1);
-  expect(next.evictedRows).toBe(1);
-  expect(next.snapshot.rotation_month).toBe("2027-01");
-  expect(next.snapshot.month_refresh_percent).toBe(1);
-  expect(next.snapshot.evicted_keys_this_month).toEqual([row(0).url_key]);
+  expect(sameInstant).toMatchObject({ newRows: 0, evictedRows: 0 });
 });
 
-test("a no-change month retains its checkpoint and reports the specific full-window restriction", () => {
-  const limited = prepare({ baseline: baseline(5000, "2026-12", 500), candidates: [candidate(9000)], settings, month: "2026-12", signal });
-  expect(limited.status).toBe("monthly_limit_reached");
-  const opening = baseline(5000, "2026-12");
-  opening.snapshot.opening_rows_remaining = 0;
-  expect(prepare({ baseline: opening, candidates: [candidate(9000)], settings, month: "2026-12", signal }).status).toBe("no_older_articles");
-  const empty = baseline(0);
-  expect(prepare({ baseline: empty, candidates: [], settings, month: "2027-01", signal }).snapshot.rotation_month).toBeNull();
-});
-
-test("changing capacity changes growth, while lowered capacity and byte excess refuse the entire update", () => {
-  const before = baseline(2);
-  const candidates = [candidate(10), candidate(11), candidate(12)];
-  expect(prepare({ baseline: before, candidates, settings: { ...settings, capacity_rows: 4, monthly_refresh_percent: 0 }, month: "2026-12", signal }).newRows).toBe(2);
-  expect(() => prepare({ baseline: before, candidates, settings: { ...settings, capacity_rows: 1 }, month: "2026-12", signal })).toThrow();
-  expect(() => prepare({ baseline: before, candidates, settings: { ...settings, max_snapshot_bytes: 1 }, month: "2026-12", signal })).toThrow();
-  expect(before.snapshot.rows).toBe(2);
-  expect(before.parts[0]!.rows).toEqual([row(0), row(1)]);
-});
-
-test("a stored checkpoint may not spend more than its frozen monthly allowance or opening capacity", () => {
-  const held = {
-    version: CORPUS_VERSION, rows: 2, parts: [{ sha256: "a".repeat(64), rows: 2, bytes: 12 }],
-    rotation_month: "2026-12", month_capacity_rows: 3, month_refresh_percent: 50, opening_rows_remaining: 1,
-    evicted_keys_this_month: ["b".repeat(64)],
-  };
-  // floor(3 * 50 / 100) = 1, not two.
-  for (const [change, accepted] of [
-    [{}, true],
-    [{ evicted_keys_this_month: ["b".repeat(64), "c".repeat(64)] }, false],
-    [{ month_capacity_rows: 2, month_refresh_percent: 100, opening_rows_remaining: 2 }, false],
-    [{ rows: 0, parts: [], opening_rows_remaining: 0, evicted_keys_this_month: [] }, false],
-    [{ month_capacity_rows: 2, month_refresh_percent: 100 }, true],
-    // Growth may exceed the frozen opening capacity.
-    [{ month_capacity_rows: 1, month_refresh_percent: 0, evicted_keys_this_month: [] }, true],
-  ] as const) {
-    expect(CorpusSnapshotSchema.safeParse({ ...held, ...change }).success, JSON.stringify(change)).toBe(accepted);
-  }
-});
-
-test("intact parts survive prefix eviction and appended parts obey exact LF byte bounds", () => {
-  const before = baseline(4);
-  before.parts = [encodePart([row(0), row(1)]), encodePart([row(2), row(3)])];
-  before.snapshot.parts = before.parts.map(part => ({ sha256: part.sha256, rows: part.rows.length, bytes: part.bytes.byteLength }));
-  const result = prepare({
-    baseline: before, candidates: [candidate(20)], month: "2026-12", signal,
-    settings: { ...settings, capacity_rows: 4, monthly_refresh_percent: 50, max_part_bytes: before.parts[0]!.bytes.byteLength },
+test("weak supply leaves limited vacancies after grace without forcing a refill", () => {
+  const residents = ["very old sports story", "very old science story", "very old legal story"]
+    .map(text => resident(text, "2026-11-01T00:00:00Z"));
+  const result = rotateCorpusArticles({
+    residents, candidates: [candidate("short blurb", 3)], policy, credit: null, now, force: false, signal,
   });
-  expect(result.parts[1]).toBe(before.parts[1]);
-  expect(result.deleteParts).toEqual([before.parts[0]!.sha256]);
-  expect(result.parts.every(part => part.bytes.byteLength <= before.parts[0]!.bytes.byteLength)).toBe(true);
-  expect(new TextDecoder().decode(result.parts.at(-1)!.bytes).endsWith("\n")).toBe(true);
+  expect(result).toMatchObject({ newRows: 0, evictedRows: 1, qualityRejected: 1 });
+  expect(result.members.size).toBe(policy.capacityRows - policy.headroomRows);
+  const swapOnly = rotateCorpusArticles({
+    residents, candidates: [], policy: { ...policy, headroomRows: 0 }, credit: null, now, force: false, signal,
+  });
+  expect(swapOnly).toMatchObject({ newRows: 0, evictedRows: 0 });
 });
 
-test("the publisher median drives a medium, short, medium, long mix without changing storage order", () => {
-  const candidates = [
-    candidate(40, 800), candidate(35, 800), candidate(30, 800, "second-feed"),
-    candidate(25, 800), candidate(20, 400), candidate(5, 1200), candidate(2, 1600), candidate(1, 200),
-    ...Array.from({ length: 10 }, (_, i) => candidate(100 + i, 3200, "noisy-feed")),
+test("force bypasses quality and empty credit without expanding capacity or storing a copied body", () => {
+  const residents = ["Council met on Monday in the main hall", "unrelated old article", "another earlier original report"]
+    .map(text => resident(text));
+  const result = rotateCorpusArticles({
+    residents, candidates: [candidate(" council  MET on Monday in the main hall ", 3), candidate("a distinct short import", 3)],
+    policy, credit: { version: ROLLING_CORPUS_VERSION, accounted_at: now, available: 0 }, now, force: true, signal,
+  });
+
+  expect(result).toMatchObject({ newRows: 1, evictedRows: 1, duplicates: 1 });
+  expect(result.members.size).toBe(policy.capacityRows);
+  expect([...result.members].at(-1)?.text).toBe("a distinct short import");
+});
+
+test("the next eviction accounts for both publishers affected by a swap", () => {
+  const starting = [
+    { ...resident("a falls first", now), publisher_id: "a", substance_share: 0.30 },
+    { ...resident("a becomes less crowded", now), publisher_id: "a", substance_share: 0.35 },
+    { ...resident("b becomes more crowded", now), publisher_id: "b", substance_share: 0.65 },
+    { ...resident("b keeps its strongest", now), publisher_id: "b", substance_share: 0.80 },
   ];
-  const publishers = new Map(candidates.map(({ sourceId }) => [sourceId, sourceId]));
-  publishers.set("second-feed", "feed-25");
-  const input = { baseline: baseline(0), candidates, settings: { ...settings, capacity_rows: 4 }, month: "2026-12", signal };
-  expect(prepare(input, publishers).parts.flatMap(part => part.rows)).toEqual([row(5), row(20), row(25), row(35)]);
-
-  const narrower = { ...input.settings, selection: { ...settings.selection, length_spread_percent: 25 } };
-  expect(prepare({ ...input, settings: narrower }, publishers).parts.flatMap(part => part.rows)).toEqual([row(25), row(35), row(40)]);
+  const first = candidate("a fresh observation from b", 130, "b");
+  const second = candidate("an unrelated new report");
+  second.row.substance_score = 0.9;
+  const result = rotateCorpusArticles({
+    residents: starting, candidates: [second, first], policy: { ...policy, capacityRows: starting.length },
+    credit: null, now, force: true, signal,
+  });
+  expect([...result.members].map(row => row.text)).toEqual([
+    starting[1]!.text, starting[3]!.text, first.row.text, second.row.text,
+  ]);
 });
 
-test("publisher limits leave unused replacement room for a later batch without extra evictions", () => {
-  const before = baseline(4);
-  const publishers = new Map([["first-feed", "one-publisher"], ["second-feed", "one-publisher"]]);
-  const input = { settings: { ...settings, capacity_rows: 4, monthly_refresh_percent: 100 }, month: "2026-12", signal };
-  const first = prepare({
-    ...input, baseline: before, candidates: [candidate(21, 3, "second-feed"), candidate(20, 3, "first-feed")],
-  }, publishers);
-  expect(first).toMatchObject({ newRows: 1, evictedRows: 1 });
-  expect(first.parts.flatMap(part => part.rows)).toEqual([row(1), row(2), row(3), row(20)]);
+test("equal final priorities evict the earliest input even when the base scores differ", () => {
+  const starting = [
+    { ...resident("earliest beats the tie", now), publisher_id: "a", substance_share: Number.EPSILON / 16 },
+    { ...resident("first from another publisher", now), publisher_id: "b", substance_share: 0 },
+    { ...resident("lowest base from a", now), publisher_id: "a", substance_share: 0 },
+    { ...resident("strongest from b", now), publisher_id: "b", substance_share: 0.9 },
+  ];
+  const result = rotateCorpusArticles({
+    residents: starting, candidates: [candidate("a qualifying replacement")],
+    policy: { ...policy, capacityRows: starting.length }, credit: null, now, force: true, signal,
+  });
+  expect(starting.filter(row => !result.members.has(row))).toEqual([starting[0]!]);
+});
 
-  const second = prepare({
-    ...input, baseline: { ...before, snapshot: first.snapshot, parts: first.parts },
-    candidates: [candidate(22, 3, "second-feed")],
-  }, publishers);
-  expect(second).toMatchObject({ newRows: 1, evictedRows: 1 });
-  expect(second.parts.flatMap(part => part.rows)).toEqual([row(2), row(3), row(20), row(22)]);
+test("stored planner scores and legacy shares guide replacement from the same JSONL part", async () => {
+  const legacy = { ...resident("legacy retained prose", now), publisher_id: null, substance_share: 0.9 };
+  const newcomer = (text: string, score: number): RollingCandidate => {
+    const { row, substanceWords } = candidate(text);
+    return { row: { ...row, publisher_id: null, substance_score: score }, substanceWords };
+  };
+  const measured: ScoredCorpusRow = {
+    ...newcomer("a measured original article", 1.2).row, version: SCORED_CORPUS_ROW_VERSION, admitted_at: now,
+  };
+  const slot = namedCorpusPart(1);
+  const bytes = Buffer.from([legacy, measured].map(row => JSON.stringify(row)).join("\n") + "\n");
+  const before = await readRollingCorpus(async () => new Map([[slot, bytes]]),
+    { slots: 1, capacityRows: 2, maxPartBytes: 2048, maxTotalBytes: 2048 }, signal);
+  const residents = before.parts.get(slot)!;
+  expect(residents).toEqual([legacy, measured]);
+  const run = (incoming: RollingCandidate) => rotateCorpusArticles({
+    residents, candidates: [incoming], policy: { ...policy, capacityRows: residents.length },
+    credit: null, now, force: false, signal,
+  });
+  expect([...run(newcomer("a weaker new article", 0.8)).members]).toEqual(residents);
+  const stronger = newcomer("a stronger new article", 1);
+  expect([...run(stronger).members]).toEqual([
+    measured, { ...stronger.row, version: SCORED_CORPUS_ROW_VERSION, admitted_at: now },
+  ]);
+});
+
+test("an unchanged hand-edited part counts its actual bytes against the store limit", async () => {
+  const slot = namedCorpusPart(1);
+  const original = Buffer.from(`      ${JSON.stringify(resident("Previously edited article text."))}\r\n`);
+  const limits = { slots: 2, capacityRows: 2, maxPartBytes: 1024, maxTotalBytes: 2048 };
+  const before = await readRollingCorpus(async () => new Map([[slot, original]]), limits, signal);
+  const credit = { version: ROLLING_CORPUS_VERSION, accounted_at: now, available: 0 } as const;
+  const members = new Set([before.parts.get(slot)![0]!, resident("A different article for a second slot.")]);
+  const ready = packRollingCorpus({ before, members, credit, limits, signal });
+  expect(ready.writes.has(slot)).toBe(false);
+  const expectedBytes = original.length + [...ready.writes.values()].reduce((total, bytes) => total + bytes.byteLength, 0);
+  expect(ready.storedBytes).toBe(expectedBytes);
+  expect(() => packRollingCorpus({ before, members, credit, signal,
+    limits: { ...limits, maxTotalBytes: expectedBytes - 1 } })).toThrow();
 });

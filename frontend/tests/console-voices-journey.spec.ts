@@ -10,8 +10,9 @@ import { buildRows, serveToPage } from './support/ledger-lifecycle';
 test('Voices leaves coverage on its first tab and moves feed work into Content Curation', async ({ page }) => {
 	await page.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
 	await page.goto('/console/voices/');
-	await expect(page.locator('[data-console-panel-id]')).toHaveCount(1);
-	await expect(page.getByRole('heading', { name: 'Top voices' })).toBeVisible();
+	await expect(page.locator('[data-console-panel-id]')).toHaveCount(2);
+	await expect(page.getByRole('heading', { name: 'Top publishers' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Publisher breadth' })).toBeVisible();
 	await page.getByRole('tab', { name: 'Classification', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Article kind' })).toBeVisible();
 	await page.getByRole('tab', { name: 'Content Curation' }).click();
@@ -21,7 +22,7 @@ test('Voices leaves coverage on its first tab and moves feed work into Content C
 	await expect(page.getByRole('heading', { name: 'Article failures by reason' })).toBeVisible();
 	await expect(page.locator('#article-failure-reasons + #article-loss-publishers')
 		.getByRole('heading', { name: 'Source losses by publisher' })).toBeVisible();
-	await expect(page.locator('[data-console-panel-id="source-health"], [data-console-panel-id="top-voices"]')).toHaveCount(0);
+	await expect(page.locator('[data-console-panel-id="source-health"], [data-console-panel-id="top-publishers"]')).toHaveCount(0);
 });
 
 test('Content Curation can see live selections and keeps the packed record if a live slice does not arrive', async ({ page, context }, info) => {

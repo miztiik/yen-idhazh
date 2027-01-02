@@ -6,6 +6,7 @@
 	// config/feed-ingest-plan.json, and the collect and evaluation settings of config/idhazh.json.
 	const SETTINGS = Object.freeze({
 		articleLimit: 100,
+		minSelectionScore: 0.3,
 		ageCeilingHours: 36,
 		minWords: 180,
 		authorityWeight: 1,
@@ -43,6 +44,7 @@
 		const availability = planner.availability;
 		const settings = {
 			articleLimit: curate.article_limit,
+			minSelectionScore: curate.min_selection_score,
 			ageCeilingHours: curate.global_age_ceiling_hours,
 			minWords: planner.triage.min_words,
 			authorityWeight: curate.source_authority_weight,
@@ -209,13 +211,14 @@
 		];
 		for (let turn = 1; turn <= slots; turn += 1) {
 			const [winner, ...others] = scorePool(pool, picks.map((pick) => pick.id), settings, diversity);
+			if (Math.max(0, winner.score) < settings.minSelectionScore * scoreCeiling(settings)) break;
 			const rival = others.filter((entry) => entry.item.base > winner.item.base)
 				.sort((a, b) => b.item.base - a.item.base)[0];
 			picks.push({ id: winner.item.id, score: winner.score, terms: winner.terms });
 			steps.push({ kind: 'pick', title: `Pick ${turn}: ${winner.item.title}`, winner, rival, picks: [...picks] });
 			if (turn < slots) steps.push({ kind: 'rescore', title: 'Re-score everyone left', picks: [...picks] });
 		}
-		steps.push({ kind: 'done', title: 'The batch is full', picks: [...picks] });
+		steps.push({ kind: 'done', title: picks.length < slots ? 'Nothing left scores enough' : 'The batch is full', picks: [...picks] });
 		return { pool, steps };
 	}
 

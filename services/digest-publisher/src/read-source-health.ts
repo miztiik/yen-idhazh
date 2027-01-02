@@ -8,7 +8,7 @@ import { endpointKey, readFeedHistory } from "../../feed-ingest-plan/src/read-le
 import { readPlannerDay } from "../../feed-ingest-plan/src/read-ledger-history/read-planner-history";
 import { daysAscending } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
-import { readDayMetricsLedger } from "../../../backend/digest-publication/src/read-day-metrics-ledger";
+import { readDayLedgerRows } from "../../../backend/digest-publication/src/read-day-ledger-rows";
 import type { CensusItem, SourceEvidence, SourceRefusal } from "./build-source-health-view";
 import { readSourceHealthSettings } from "./read-source-health-settings";
 
@@ -85,7 +85,7 @@ export async function readSourceHealthEvidence(input: {
   let warnings = 0;
   for (const date of [...days.census].reverse()) {
     if (recorded.length === settings.min_complete_days) break;
-    const day = await readDayMetricsLedger({
+    const day = await readDayLedgerRows({
       stateRoot: join(root, "state"), configRoot: input.configRoot, date, ledger: "item-health",
     });
     warnings += day.warnings.length;

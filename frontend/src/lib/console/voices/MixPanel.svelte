@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { grouped } from '$lib/charts/series';
 	import type { MovementPolarity } from '$lib/charts/theme';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import Panel from '$lib/components/Panel.svelte';
@@ -40,7 +40,7 @@
 
 <Panel {id} {title} heading="h3" question="what happened" wide {help} {state} {loading} partialNotes={notes}
 	reserved={{ width: chart.width_px, height: chart.height_px, record: true }}
-	actions={view.dayOnly ? null : grainChoice}>
+	actions={view.dayOnly ? null : grainChoice} actionsOnTitle>
 	{#if recorded && charts.length > 0}
 		<div class="blocks">
 			{#each blocks as block (block.id)}
@@ -49,21 +49,21 @@
 				<div>
 					{#if block.title !== null}
 						<h4>
-							<ChartMethod label={`About ${block.title}`} text={block.title}>
+							<ExplainTip label={`About ${block.title}`} text={block.title}>
 								{#snippet children()}{#each block.about as line (line)}<p>{line}</p>{/each}{/snippet}
-							</ChartMethod>
+							</ExplainTip>
 						</h4>
 					{/if}
-					<p class="headline-label">{block.headline.label}</p>
 					<HeadlineMetric
 						series={slots.map((slot, index) => ({ day: slot.date, value: block.headline.values[index], ...headlineNames(slots, index) }))}
 						index={active} emptyText={block.headline.unit === 'share' && block.totals[active] > 0 ? 'Too few' : 'Not recorded'}
-						formatValue={block.headline.unit === 'share' ? percent : count} {polarity}
+						formatValue={block.headline.unit === 'share' ? percent : count} {polarity} caption={block.headline.label}
 						incomparable={countStillGrowing(block.headline, grain, slots[active]?.date, utcDay()) ? 'So far' : null}
 						pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
 					<HardwarePlot name={block.id} label="{subject}, {when}" {chart} {slots} {selection} series={block.series}
 						stacked stackOrder={block.stackOrder} markBarZeros={false}
-						domain={block.measure === 'share' ? [0, 100] : block.ceiling === undefined ? undefined : [0, block.ceiling]}
+						domain={block.measure === 'share' ? [0, 100]
+							: block.measure === 'count' && block.ceiling !== undefined ? [0, block.ceiling] : undefined}
 						integerTicks={block.measure === 'count'} />
 					<CompactChartKey {subject} groups={key.groups} note={key.note} />
 				</div>
@@ -84,6 +84,5 @@
 	.blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: var(--space-4); }
 	.blocks > div { min-inline-size: 0; }
 	h4 { margin: 0; }
-	.headline-label { margin: 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
 	.unplotted { margin-block: var(--space-2) 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
 </style>

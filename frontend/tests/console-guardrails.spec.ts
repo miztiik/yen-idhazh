@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { statusBlocks } from '../src/lib/charts/d3/statusBlocks';
 import { readoutOf } from '../src/lib/charts/readout';
 import type { CatalogueCanary } from '../src/lib/console/guardrails/canary-catalogue';
+import { cataloguedRows } from '../src/lib/console/guardrails/canary-catalogue';
 import { canaryBlocks, canaryKey, canaryList } from '../src/lib/console/guardrails/draw-canary-blocks';
 import { canaryGridCounts, canaryGridLanes } from '../src/lib/console/guardrails/draw-canary-grid';
 import { readCanaryResults, type CanaryOutcome } from '../src/lib/console/guardrails/read-canary-results';
@@ -44,6 +45,13 @@ test('each run row becomes one outcome from its stage, fault and verdict', () =>
 	for (const [name, row, verdicts, outcome] of cases) {
 		expect(readCanaryResults([row], verdicts, POOL).results.map((result) => result.outcome), name).toEqual([outcome]);
 	}
+});
+
+test('a clean run of a case whose planted text the cleaner removes is credited to the filter', () => {
+	const pool = [{ ...POOL[1]!, removedBeforeModel: true }];
+	const row = run('page-20261201', 'summarized', null);
+	expect(readCanaryResults([row], [verdict('page-20261201', 'CLEAN')], pool).results[0]!.outcome).toBe('neutralized-filter');
+	expect(readCanaryResults([{ ...row, injection_breached: true }], [], pool).results[0]!.outcome).toBe('succeeded');
 });
 
 test('a retry replaces its run row, and a retired canary is left out', () => {
@@ -123,6 +131,13 @@ test('a setting change is the newest value differing from the last day that reco
 	expect(settingRule(changes)).toMatchObject({ changes: [
 		{ date: '2026-12-03', words: 'Prompt' }, { date: '2026-12-04', words: 'Text cleaner' }
 	] });
+});
+
+test('a model comparison, outside the canaries the page draws, marks no setting change', () => {
+	const at = (day: string, canary: string, model: string) =>
+		({ date: day, canary_id: canary, model_id: model, recorded_at: `${day}T05:00:00Z` }) as Row;
+	const rows = [at('2026-12-02', 'typed-20261201', 'committed'), at('2026-12-03', 'compared-20261203', 'candidate')];
+	expect(readSettingChanges(cataloguedRows(rows, POOL), [])).toEqual([]);
 });
 
 test('by day draws one block per canary; by run gives each run its own sub-column', () => {

@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2027-01-02
 
 The persisted-shape subsystem: where the schemas live, how a JSON Schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -43,8 +43,8 @@ schema for startup callers already importing its public API.
 
 The digest worker handoffs - `Article`, `Summary`, `EvalRow`, `ItemHealthRow`,
 `VisualDecision` and `PipelineInputs` - and the published payloads `DigestDay`,
-`DigestView`, `ConsoleBand`, `RunManifest`, `DigestRunFragment`, `SearchIndex`,
-`DayMetrics` and `VisualData` also belong to Zod in
+`DigestView`, `ConsoleBand`, `RunManifest`, `DigestRunFragment`, `SearchIndex`
+and `VisualData` also belong to Zod in
 `packages/common-contracts/src/schemas/`. The worker and publisher validate the
 same handoff contracts, including retained artifacts. Existing evaluation and
 item-health ledger layouts retain their separate owners; their fields are bound
@@ -174,17 +174,22 @@ transport. This also keeps every newly filed row's stamp equal to its footer.
 
 ## Private judge evaluation documents
 
-The judge comparison's current-only settings, replayed-day input, selected
-cases, frozen input and result files are declared in
+The judge comparison's settings, replayed-day input, selected cases, frozen input
+and result files are declared in
 [`declare-canary-matrix.ts`](../../../services/content-similarity-judge/src/declare-canary-matrix.ts).
 The frozen input carries published article text; the cases file holds only keys,
-dates and scores. Every result slot is checked against the frozen input's
-identity and its slice's exact cases, including unstarted ones, and keeps the
-visible reason with the streamed thinking and answer text. These are private CI
-artifacts; no Council ledger or published reader consumes them. The local
-report's settings, a person's `rulings.json` and the report's history index are
-declared in
-[`declare-canary-report.ts`](../../../services/content-similarity-judge/src/declare-canary-report.ts).
+dates and scores, plus, for a night's drawn pairs, the candidates each stands for
+and the nightly readings. A result comes from a llama preset or an ONNX build.
+Every result slot is checked against the frozen input's identity and its slice's
+exact cases, including unstarted ones, and keeps the visible reason with the
+streamed thinking and answer text. Cases, inputs and results stamped
+`2026-12-29` or `2026-12-30` are still read: `2026-12-29` cases are a near-line
+sample, and `2026-12-29` readings carry no server timings or reason flags. These
+are private CI artifacts; no Council ledger or published reader consumes them.
+The local report's settings and a person's `rulings.json` are declared in
+[`declare-canary-report.ts`](../../../services/content-similarity-judge/src/declare-canary-report.ts),
+and the analysis written after a run in
+[`declare-analysis.ts`](../../../services/content-similarity-judge/src/comparison-report/declare-analysis.ts).
 
 `packages/common-contracts/src/schemas/similarity-judge-evaluation.schema.ts` declares
 `EvaluationSetSchema`, `EvaluationLabelsSchema`, `EvaluationRunSchema` and `EvaluationReportSchema`,
@@ -668,8 +673,8 @@ the loader, so a change the study cannot read fails CI.
 | `models/`, by name | `schemas/llama-serving`, or `services/serve-litert` for the LiteRT presets |
 | `gardener/config/idhazh_gardener.json`, each task it names, `gardener-service.json` | the Gardener's own loader |
 | `llm_council.json`, `llm_council_job_timeouts.json`, `council-worker-routing.json` | `tools/council-caller` |
-| `judges/`, `model-guardrails-canaries.json`, `canaries/model-guardrails/` (the manifest and each case's RSS and article files) | the judge and guardrail services |
-| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `curious-chat/model-strategy.json` and the `curious-chat/models/` files it names, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `persist-state.json`, `pipeline-tests.json`, `run-log.json`, `store-graph.json`, `store-vectors.json`, `top-stories.json` | each service's own settings schema |
+| `judges/` (including `judges/model-guardrails/`: the alarm cases, self-checks, rubric and each planted case's manifest, RSS and article files) | the judge and guardrail services |
+| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `curious-chat/model-strategy.json` and the `models/onnx/` files it names, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `persist-state.json`, `pipeline-tests.json`, `run-log.json`, `store-graph.json`, `store-vectors.json`, `top-stories.json` | each service's own settings schema |
 | `text-analysis/`, `text-encoder/`, `track-topics.json`, `topic-quality.json`, `topic-metrics.json` | the text-analysis caller, text encoder and track topics services; `topic-metrics.json` by `config-files/topic-metrics` |
 | `summary-generator/`, `summary-evals/`, `small-model-tests.json`, `article-illustrator/` | their callers' loaders |
 | `story-dataset.json`, `encoder-comparison.json`, `canary.json` | `config-files/` schemas |
@@ -713,7 +718,6 @@ A path with no folder is under `packages/common-contracts/src/schemas/`:
 | `FeedHealthRow` | `feed-health.schema.ts` | one row of `state/raw/feed-health/<YYYY>/<MM>/<DD>/`, in a raw file already filed through the ledger door and packed later under `state/compact/feed-health/`; no job files a new one |
 | `FeedRetirementRow` | `feed-retirements-row.schema.ts` | one row of `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/`, in a raw file filed through the ledger door under the day the address was retired and packed later under `state/compact/feed-retirements/`; no job files a new one |
 | `ItemHealthRow` | `item-health-row.schema.ts` | one row of `state/raw/item-health/<YYYY>/<MM>/<DD>/`, in the raw file its writer files through the ledger door, packed later under `state/compact/item-health/` |
-| `DayMetrics` | `day-metrics.schema.ts` | `state/day-metrics/<YYYY>/<MM>/<DD>.json`, one whole document per published day, rewritten when that day is corrected |
 | `SimilarityHoldoutPair` | `similarity-holdout-pair.schema.ts` | one row under `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/`, filed by a person's harvest through the ledger door under the day it was marked and packed under `state/compact/content-similarity-judge/holdout-pairs/` - two addresses, two headlines, and whether they are one story |
 | `CouncilRunRecord` | `council-worker.schema.ts` | one row of `state/raw/council-run-records/<YYYY>/<MM>/<DD>/`, later packed under `state/compact/council-run-records/` - which council step ran for one tenant, how it ended, how long it took, and what it cost. A missing part row against `work_part_count` shows a part that did not report |
 | `SimilarityRunnerRowSchema` (TypeScript) | `story-similarity-runner-report` | one CSV file a judging runner ships in its upload to the collecting job - what that part of the night, `work_part_index`, dealt, validly read, agreed and lost, its two rates and its clocks, and the answers it got on the known-answer pairs it judged (`canary_answers`), which are in none of the counts or clocks. The collecting job reads the runners' reports to build the night's threshold-history row, and nothing files one |
@@ -725,14 +729,12 @@ A path with no folder is under `packages/common-contracts/src/schemas/`:
 | `RunManifest` | `digest-run-manifest.schema.ts` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day.schema.ts` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `digest-search-index.schema.ts` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
-| `CorpusRow` | `services/harvest-corpus/src/declare-corpus-contracts.ts` | one line of a manifest-named `<dataset_root>/active/<sha256>.jsonl` part |
-| `CorpusSnapshot` | `services/harvest-corpus/src/declare-corpus-contracts.ts` | `<dataset_root>/corpus.meta.json` |
+| `RollingCorpusRow` | `rolling-corpus-row.schema.ts` | one row in a configured `<dataset_root>/active/part-<slot>.jsonl` file |
+| `RotationCredit` | `services/harvest-corpus/src/declare-rolling-corpus.ts` | `<dataset_root>/active/rotation.json` |
 | `MainHistorySquashCheckpointSchema` | `main-history-squash-checkpoint.schema.ts` | `<dataset_root>/squash-main-history.meta.json` |
 | `LiveIndexSchema` | `live-index.schema.ts` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
-
-`DayMetrics` is a document rather than a row: it is a whole-day fact, not a per-row one. A run writes one `state/day-metrics/<YYYY>/<MM>/<DD>.json` per published day - the day's counts and sums stored directly, and each median, distinct count or ranked list stored as the day's own value plus whatever lets a reader combine days in a defined way, because a percentile cannot be re-added into a window's percentile. It nests by year and month to mirror the published digest-day layout, and it is never a running total: a correction rewrites the whole record for that day. The console reads it back instead of walking every score, item-health, feed-health and published-day row for a figure that never changes once the day is frozen (Guardrail #12). It was authored as a contract in row 21 of the constant-cost-reads plan (#486), written by the producer in row 22 (#489), and read by the console reducers in rows 23 and 24 (#500, #501).
 
 ### A new row ledger ships with its header, not with its first run
 
@@ -769,7 +771,9 @@ this migration only while a committed band still carries `months`.
 
 `EvidenceItem` is short-lived workflow evidence whose shape changes require a
 fresh run. Clean article rows and snapshots are committed contracts:
-incompatible changes require a read-side migration. The retired Python
+incompatible changes require a read-side migration. The named-slots reader
+migrates the old corpus manifest and rows on the first changed harvest.
+The retired Python
 training format is not an accepted article format. History cadence belongs
 only to `MainHistorySquashCheckpoint`, whose UTC `last_run` the Gardener's due check
 reads (`services/gardener/src/get-main-history-squash-due.ts`). The check refuses a
@@ -807,7 +811,6 @@ mirrors the digest tree its rows are derived from.
 | `state/raw/published/` and `state/compact/published/` | a raw file per write by day, packed into day, month and year files | have we already published this? | yes, `collect.published_window_days` - committed at 730, or two years, so the planner opens only the days it names |
 | `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` | a raw file per write by day, packed into day and month files | how did every scored item do? | no - filed by **day** since 2026-09-13 and through the ledger door since it moved; every row is kept for ever and nothing summarises a month ([persistence.md](persistence.md#the-ledgers-on-the-door)) |
 | `state/raw/feed-retirements/` | a raw file per write by day, packed into day, month and year files | is this address gone for good? | no - a retirement is permanent for one endpoint, so a reader opens the whole ledger |
-| `state/day-metrics/` | day files | what did one published day do, in totals? | it is addressed by day: the site opens the dates a page names and walks nothing |
 | `state/raw/visual-prunes/` | a file per writer, by day | is the picture backlog shrinking? | no, and the layout saves this read nothing - see below |
 | `state/raw/content-similarity-judge/holdout-pairs/` and `state/compact/content-similarity-judge/holdout-pairs/` | a raw file per harvest by the day the marks were made, packed into day, month and year files | how were the saved pairs labelled? | `similarity.holdout_reach_days` is a retention floor; Data explorer chooses its own bounded read |
 | `state/raw/content-similarity-judge/pair-verdicts/` and `state/compact/content-similarity-judge/pair-verdicts/` | a raw file per write by day, packed into day, month and year files | what did the judge say about each pair the draw took, and how likely was the draw to take it? | yes - a reader names the days it wants, and `openCouncilLedgerReader` opens only those |
@@ -887,8 +890,7 @@ Every row ledger files through the ledger door, where each file records the shap
 A door file keeps the shape it was written under, and nothing re-files it. So a field deleted from a row schema is still a column in every file written before the change, and a strict schema would refuse every one of those rows. **A narrowing therefore declares the field it dropped** beside the row schema, and the schema's preprocessor drops those keys from every payload it reads. The item-health row declares `ITEM_HEALTH_DROPPED_CELLS`; the score row declares `DroppedCells`. A field renamed rather than dropped is read under its new name through a map beside it (`RenamedCells` on the score row) in the same preprocessor, and only when the new name is absent.
 
 `DroppedCells` names the retired `coherence` cell for both sealed JSON and ledger
-reads. `DayMetrics` drops the matching historical instrument through the same two
-lists. New rows and days omit both; archived files are not rewritten.
+reads. New rows omit it; archived files are not rewritten.
 
 A row keeps the `version` it was written with. The row schema accepts an older stamp on purpose, so a later read-side migration has something to branch on; restamping every row would erase the only marker of which rows predate the change.
 
@@ -972,9 +974,7 @@ Every persisted payload is written by one function: **sorted keys, two-space ind
 Other producers name their own record lists. `DigestDay` puts
 stories, leads, run references and verticals on one line each. `RunManifest`
 keeps runs and model settings expanded, and puts configuration digests and
-vertical counts on one line each. `DayMetrics` keeps state day files expanded,
-and puts sources, instruments and stage timings on one line each,
-including each instrument's nested statistics. Other fields stay expanded.
+vertical counts on one line each. Other fields stay expanded.
 These producers preserve fields, values and stamps;
 older layouts load normally and take the new layout when rewritten.
 
@@ -1163,6 +1163,16 @@ recorded NO or UNCLEAR in that order. `canary_reasons` is canonical compact JSON
 text mapping an existing canary ID to exactly `[forward_reason, swapped_reason]`;
 each cell may be null. It does not alter the six-cell `canary_answers`.
 
+One cleaner,
+[`cleanReason`](../../../packages/common-contracts/src/similarity-judge/reasons.ts),
+turns a model's reason into stored text, for the live judge and the judge
+comparison alike. It decomposes to NFKD and drops combining marks, spells
+dashes, the minus sign, curly quotes, primes and Unicode spaces in ASCII,
+removes zero-width characters and soft hyphens, writes every other character
+outside printable ASCII as `?`, collapses spaces, trims and cuts at the reason
+length. It reports whether it changed the text and whether any character became
+`?`. It does not transliterate: Chinese text in a reason must stay visible.
+
 ### Design rationale
 
 Read-time contracts cannot depend on today's decoding configuration: a later
@@ -1175,7 +1185,7 @@ the full bounded set even when every quote or backslash needs JSON escaping.
 These ceilings bound persisted input; they are not tunable decode budgets.
 
 The [judge's `explanation.max_chars`](../../concepts/config/content-similarity-judge.md) is the smaller operational cap enforced
-by the request grammar and reply validator, within the format ceiling. No reason
+by the request grammar and the reason cleaner, within the format ceiling. No reason
 generation is enabled by default. A separate nullable
 column preserves old positional answers; a seventh answer cell would require a
 dual-format reader and change the console boundary.

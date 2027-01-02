@@ -1,7 +1,7 @@
 /** Open only the saved observations whose Council runner and native writer can be verified. */
 import { HOST_FINGERPRINT_PRODUCER, WriterIdentitySchema } from "@idhazh/common-contracts";
 import { parseMachineServerEvidence } from "@idhazh/host-probes/machine-evidence";
-import { COUNCIL_DIRECTORY } from "@idhazh/model-guardrails/prepared-contracts";
+import { COUNCIL_DIRECTORY } from "@idhazh/serve-pipeline-apis/council-files";
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { reportIncoming, reportMachineFile, reportSlots } from "./council-report-slots";
 import type { ReportWriter } from "./council-report-slots";

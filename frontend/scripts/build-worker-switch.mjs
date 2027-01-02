@@ -1,4 +1,4 @@
-/** Write the two numbers the offline reader is built and retired by.
+/** Write the settings the offline reader is built and retired by.
  *
  * The site ships a service worker, and a worker is the only code this project
  * ships that outlives the tab. So the switch that turns it off is a committed
@@ -6,8 +6,8 @@
  * build's worker carries and the version through which workers must retire, and
  * this script puts each of them where it is read.
  *
- * The bounds on what the worker keeps ride the same way, for the same reason: a
- * worker cannot read `config/` at run time.
+ * The bounds on what the worker keeps, and whether it isolates pages, ride the
+ * same way, for the same reason: a worker cannot read `config/` at run time.
  *
  * Two outputs, because they are read in two different places:
  *
@@ -40,7 +40,8 @@ const DEFAULTS = {
 	offline_version: 1,
 	offline_retired_through: 0,
 	offline_days_kept: 14,
-	offline_bytes_kept: 20_000_000
+	offline_bytes_kept: 20_000_000,
+	offline_isolate_pages: true
 };
 
 function digestBlock() {
@@ -57,6 +58,7 @@ const version = Number(knobs.offline_version ?? DEFAULTS.offline_version);
 const retiredThrough = Number(knobs.offline_retired_through ?? DEFAULTS.offline_retired_through);
 const daysKept = Number(knobs.offline_days_kept ?? DEFAULTS.offline_days_kept);
 const bytesKept = Number(knobs.offline_bytes_kept ?? DEFAULTS.offline_bytes_kept);
+const isolatePages = knobs.offline_isolate_pages !== false;
 
 const constants = `/* Generated from config/appearance.json by scripts/build-worker-switch.mjs.
    Do not hand-edit: the build regenerates it and a diff fails the gate. */
@@ -70,6 +72,9 @@ export const OFFLINE_DAYS_KEPT = ${daysKept};
 /** The most bytes of kept days the offline reader leaves on the reader's
  * device. The second bound, because a day count cannot bound bytes. */
 export const OFFLINE_BYTES_KEPT = ${bytesKept};
+
+/** Whether the offline reader isolates pages, so they may use more than one processor core. */
+export const OFFLINE_ISOLATE_PAGES = ${isolatePages};
 `;
 
 // One key and one number. The worker reads this file with the HTTP cache turned

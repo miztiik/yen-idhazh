@@ -1,6 +1,6 @@
 # How a digest answer suggests the next question
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-31
 
 After an answer, which next questions is the reader offered, and why only those?
 [The answer](how-a-digest-answer-is-written-and-checked.md) is shown first; then
@@ -9,19 +9,21 @@ stand behind.
 
 [`suggest-questions.ts`](../../../packages/curious-chat/src/suggest-questions.ts)
 does both. The page calls it once the answer's check has run, so the steps read
-in order and the model is free by then.
+in order, the model is free by then, and the verdicts are in.
 
 ## When it runs
 
 Only after a news answer a model wrote that says something. A count, "I don't
-know", small talk, an empty search and a stopped answer get none.
+know", small talk, an empty search and a stopped answer get none, and neither
+does an answer with no claim the check supported.
 
 ## What the model reads
 
-`follow_ups.system`, one example, then the reader's question, the answer as shown
-without its story numbers (whole sentences up to `follow_ups.answer_chars`,
-fenced as untrusted text) and `follow_ups.closing`. It does not reason first, and
-its reply starts with `follow_ups.prefill`.
+`follow_ups.system`, one example, then the reader's question, the claims of the
+answer the check supported (without their story numbers, whole sentences up to
+`follow_ups.answer_chars`, fenced as untrusted text) and `follow_ups.closing`.
+Without a verifier it reads the whole answer as shown. It does not reason first,
+and its reply starts with `follow_ups.prefill`.
 
 ## What is offered
 
@@ -78,6 +80,13 @@ the reader does the reasoning. The cost is one more short model call.
 A small model invents names, repeats itself and can copy instructions out of a
 story. A suggestion is a button the reader may tap, so it must pass rules code can
 check, and a failed one is dropped, never repaired.
+
+### Built on supported claims only
+
+A question about a claim nothing supports asks the reader to take it as fact: an
+answer that inverted "no sign the data was accessed" was followed by a question
+built on the inversion. The cost: an answer with no supported claim offers none,
+and a supported claim the small verifier misses is not asked about.
 
 ### No similarity guard
 

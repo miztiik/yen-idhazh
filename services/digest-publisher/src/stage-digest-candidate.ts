@@ -2,12 +2,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { DigestRunFragmentSchema } from "../../../packages/common-contracts/src/schemas/digest-run-fragment.schema";
 import { RunManifestSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
-import { DayMetricsSchema, serializeDayMetrics } from "../../../packages/common-contracts/src/schemas/day-metrics.schema";
 import { VisualDataSchema } from "../../../packages/common-contracts/src/schemas/visual-data.schema";
 import { DigestItemIdSchema } from "../../../packages/common-contracts/src/schemas/primitives";
 import { serializeDigestDay, serializeDigestRunFragment } from "../../../backend/digest-publication/src/serialize-digest-artifacts";
@@ -32,8 +30,6 @@ export type DigestStagingRegistrations = Readonly<{
   revision: string;
   fragmentsPrefix: string;
   fragmentsActive: boolean;
-  metricsPrefix: string;
-  metricsActive: boolean;
 }>;
 export type DigestCandidateStaging = {
   baseCommit: string;
@@ -42,11 +38,6 @@ export type DigestCandidateStaging = {
   permissions: PublisherPermissions;
   inventory: { path: string; baseline: PublisherNamedFile } | null;
 };
-const registrySuffix = z.object({
-  families: z.array(z.object({
-    name: z.string(), ledgers: z.array(z.object({ name: z.string(), suffix: z.string().nullable() })),
-  })),
-});
 
 /** Bind the ledger registrations to the startup-authorized checked-out commit. */
 export async function readDigestStagingRegistrations(input: {
@@ -62,11 +53,7 @@ export async function readDigestStagingRegistrations(input: {
   const catalog = parseLedgerCatalog(registry);
   const fragments = catalog.require("digest-fragments");
   const fragmentFamily = catalog.families.find(entry => entry.ledgers.includes(fragments));
-  const metrics = catalog.require("day-metrics");
-  const family = catalog.families.find(entry => entry.name === "day-metrics");
-  const suffix = registrySuffix.parse(registry).families.find(entry => entry.name === "day-metrics")
-    ?.ledgers.find(entry => entry.name === "day-metrics")?.suffix;
-  if (fragments.grain !== "tree" || !fragmentFamily || metrics.grain !== "day" || suffix !== ".json" || !family) {
+  if (fragments.grain !== "tree" || !fragmentFamily) {
     throw new Error("Digest projection ledger registration is invalid");
   }
   const result: DigestStagingRegistrations = Object.freeze({
@@ -75,8 +62,6 @@ export async function readDigestStagingRegistrations(input: {
     revision: git.commit,
     fragmentsPrefix: fragments.prefix,
     fragmentsActive: fragmentFamily.lifecycle_status === "active",
-    metricsPrefix: metrics.prefix,
-    metricsActive: family.lifecycle_status === "active",
   });
   registrationsIssued.add(result);
   return result;
@@ -97,7 +82,7 @@ export async function stageDigestCandidate(input: {
   if (!assembly.changed) {
     if (assembly.fragment !== null || assembly.dayJson !== null || assembly.fragmentJson !== null
       || assembly.chartWrites.length !== 0 || candidate.manifest !== null || candidate.manifestJson !== null
-      || candidate.metrics !== null || candidate.index !== null) {
+      || candidate.index !== null) {
       throw new Error("Unchanged candidate carries publication outputs");
     }
     return {
@@ -112,12 +97,9 @@ export async function stageDigestCandidate(input: {
   const day = DigestDaySchema.parse(assembly.day);
   const fragment = DigestRunFragmentSchema.parse(assembly.fragment);
   const manifest = RunManifestSchema.parse(candidate.manifest);
-  const dayMetrics = DayMetricsSchema.parse(candidate.metrics);
-  if (candidate.metrics === null || candidate.index === null || candidate.manifestJson === null || day.date !== assembly.date
+  if (candidate.index === null || candidate.manifestJson === null || day.date !== assembly.date
     || fragment.date !== day.date || fragment.run_id !== assembly.runId || manifest.date !== day.date
     || manifest.runs.at(-1)?.run_id !== fragment.run_id
-    || dayMetrics.date !== day.date || dayMetrics.runs !== manifest.runs.length
-    || dayMetrics.revision !== manifest.runs.at(-1)?.n
     || candidate.index.index.month !== day.date.slice(0, 7)
     || !isDeepStrictEqual(RunManifestSchema.parse(JSON.parse(candidate.manifestJson)), manifest)
     || assembly.fragmentJson !== serializeDigestRunFragment(fragment)
@@ -129,7 +111,6 @@ export async function stageDigestCandidate(input: {
   const dayPath = `${publicRoot}/digest/${partition}/digest.json`;
   const manifestPath = `${publicRoot}/digest/${partition}/run.json`;
   const fragmentPath = `state/${registrations.fragmentsPrefix}/${partition}/${fragment.run_id}.json`;
-  const metricsPath = `state/${registrations.metricsPrefix}/${partition}.json`;
   const month = day.date.slice(0, 7);
   const indexPath = `${publicRoot}/assist/index/${month}.json`;
   const vectorPath = `${publicRoot}/assist/index/${month}.bin`;
@@ -148,7 +129,7 @@ export async function stageDigestCandidate(input: {
     const name = entry.path.slice(dayDirectory.length + 1);
     return name.endsWith(".json") && DigestItemIdSchema.safeParse(name.slice(0, -5)).success;
   }).map(entry => entry.path);
-  const paths = [dayPath, manifestPath, fragmentPath, metricsPath, indexPath, vectorPath,
+  const paths = [dayPath, manifestPath, fragmentPath, indexPath, vectorPath,
     inventoryPath, ...heldPaths, ...new Set([...chartPaths, ...baseCharts])];
   const base = await snapshot.readNamed(paths);
   if (base.get(inventoryPath) == null) throw new Error("Publication inventory is absent from the base");
@@ -189,7 +170,6 @@ export async function stageDigestCandidate(input: {
   payloads.set(fragmentPath, Buffer.from(assembly.fragmentJson!));
   payloads.set(indexPath, Buffer.from(serializeMonthSearchIndex(candidate.index.index)));
   payloads.set(vectorPath, candidate.index.vectors);
-  if (registrations.metricsActive) payloads.set(metricsPath, Buffer.from(serializeDayMetrics(dayMetrics)));
   for (const path of [inventoryPath, ...heldPaths]) {
     const file = base.get(path);
     if (file != null) payloads.set(path, file.bytes);
@@ -205,8 +185,7 @@ export async function stageDigestCandidate(input: {
   await recordDigestMonthInventory(stagedPublic, month);
   payloads.set(inventoryPath, await readFile(join(snapshot.outputRoot, ...inventoryPath.split("/"))));
 
-  const replacePaths = [dayPath, manifestPath, indexPath, vectorPath, inventoryPath,
-    ...(registrations.metricsActive ? [metricsPath] : [])];
+  const replacePaths = [dayPath, manifestPath, indexPath, vectorPath, inventoryPath];
   const permissions = { add: [...addPaths], replace: replacePaths, delete: [] as string[] };
   const writes: PublisherWrite[] = [];
   for (const path of [...addPaths, ...replacePaths]) {

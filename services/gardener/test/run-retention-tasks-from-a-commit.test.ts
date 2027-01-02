@@ -19,7 +19,7 @@ afterAll(removeCheckouts);
 const TODAY = "2027-11-15";
 const committed = (name: string): string => readFileSync(join(COMMITTED_CONFIG, name), "utf8");
 const TRIAL_ROOT = "state/raw/traces/pipeline-tests/production-settings";
-const OLD_FRAGMENT = "state/digest-fragments/2026/10/20/2026-10-20-1.json";
+const OLD_FRAGMENT = "state/digest-fragments/2027/11/09/2027-11-09-1.json";
 const OLD_TRACE = "state/traces/2027/11/07/2027-11-07-1-1-work-00.jsonl";
 const OLD_TRIAL = `${TRIAL_ROOT}/2027/08/17/old.jsonl`;
 const OLD_PICTURE = "frontend/public/digest/2026/10/20/ai-0003.json";
@@ -45,7 +45,7 @@ const FILES: Record<string, string> = {
 // that nobody committed and only the checkout holds.
 const CASES: readonly (readonly [task: string, committed: string, stray: string])[] = [
   ["traces", OLD_TRACE, "state/traces/2027/11/06/2027-11-06-9-1-work-00.jsonl"],
-  ["digest-fragments", OLD_FRAGMENT, "state/digest-fragments/2026/10/19/2026-10-19-9.json"],
+  ["digest-fragments", OLD_FRAGMENT, "state/digest-fragments/2027/11/08/2027-11-08-9.json"],
   ["trials", OLD_TRIAL, `${TRIAL_ROOT}/2027/08/16/stray.jsonl`],
   ["visual-prune", OLD_PICTURE, "frontend/public/digest/2026/10/19/ai-0009.json"],
 ];

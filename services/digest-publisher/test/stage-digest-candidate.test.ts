@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createRootContext, WriterIdentitySchema } from "@idhazh/common-contracts";
 import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema } from "@idhazh/common-contracts";
 import { readLedgerParquet } from "@idhazh/ledger-file-writer";
+import { readDayLedgerRows } from "@idhazh/digest-publication/day-ledger-rows";
 import { PublicationInventoryDefaults } from "../../../packages/common-contracts/src/schemas/publication-inventory.schema";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { serializeDigestDay } from "../../../backend/digest-publication/src/serialize-digest-artifacts";
@@ -86,8 +87,11 @@ test("stages the real candidate, preserving base projections and leaving duplica
       },
       signal: new AbortController().signal,
     });
-    expect(observations.healthRows.rows[0]?.run_id).toBe(admission.workers.selection.run_id);
-    expect(observations.scoreRows.rows[0]?.hhem).toBe(0.8);
+    const read = { stateRoot: join(snapshot.inputRoot, "state"), configRoot: join(project, "config"), date: DATE };
+    const health = await readDayLedgerRows({ ...read, ledger: "item-health" });
+    expect(health.rows[0]?.run_id).toBe(admission.workers.selection.run_id);
+    const scores = await readDayLedgerRows({ ...read, ledger: "summary-quality-evals" });
+    expect(scores.rows[0]?.hhem).toBe(0.8);
     const config = JSON.parse(await readFile(join(project, "config", "idhazh.json"), "utf8"));
     const modelId: string = config.classification_encoding.model_id;
     const settings = {
@@ -108,8 +112,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
     const input = {
       admission,
       base: { day: null, fragments: [], manifest: null, publishedUrlKeys: new Set<string>(),
-        monthDays: [], chartPaths: new Set<string>(), scoreRows: observations.scoreRows.rows,
-        healthRows: observations.healthRows.rows },
+        monthDays: [], chartPaths: new Set<string>() },
       assembly: { ...settings, retainedFragment: fragment, leads: [],
         projectedStoryFields: { [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [], newsrooms_previous_day: null, story_newsrooms: null } } },
       search: { root: project, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
@@ -244,7 +247,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
     };
     const committed = [
       chart, "frontend/public/assist/index/2026-12.json", "frontend/public/assist/index/2026-12.bin",
-      "frontend/public/publication.json", "state/day-metrics/2026/12/18.json", consolePath, ledgerPath,
+      "frontend/public/publication.json", consolePath, ledgerPath,
     ];
     for (const path of committed) {
       const target = join(repo, ...path.split("/"));

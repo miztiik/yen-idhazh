@@ -1,12 +1,13 @@
 /** Open and supervise Council machine evidence without taking ownership of the workflow command. */
 import { join } from "node:path";
 import { z } from "zod";
-import { HOST_FINGERPRINT_PRODUCER, WriterIdentitySchema } from "@idhazh/common-contracts";
+import {
+  CouncilCellSchema, CouncilInvocationSchema, HOST_FINGERPRINT_PRODUCER, WriterIdentitySchema,
+} from "@idhazh/common-contracts";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { captureMachineFingerprint } from "@idhazh/host-probes/machine-telemetry";
 import { runRecordingTask, withMachineRecording } from "@idhazh/host-probes/recording-task";
-import { COUNCIL_DIRECTORY, CouncilCellSchema, CouncilInvocationSchema } from "@idhazh/model-guardrails/prepared-contracts";
-import { councilShardSlots } from "@idhazh/model-guardrails/prepared-files";
+import { COUNCIL_DIRECTORY, councilShardSlots } from "@idhazh/serve-pipeline-apis/council-files";
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings, resolveTaskMemory } from "@idhazh/task-performance/config";
 import { reportSlots, reportWriter } from "./council-report-slots";

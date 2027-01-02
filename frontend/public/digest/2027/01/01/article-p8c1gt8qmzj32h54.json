@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Stock (by market tier)",
+    "y": "Target price in Indian rupees"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-p8c1gt8qmzj32h54",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "LG Electronics India: \u20b92,125","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Lodha Developers: \u20b91,450","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Adani Ports and Special Economic Zone: \u20b92,210","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Lenskart Solutions: \u20b9900","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Bharat Heavy Electricals (BHEL): \u20b9605","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1059-1065","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "2125"},
+    {"derived": null,"element_id": "quantity-1100-1106","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1450"},
+    {"derived": null,"element_id": "quantity-1162-1168","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "2210"},
+    {"derived": null,"element_id": "quantity-1205-1209","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "900"},
+    {"derived": null,"element_id": "quantity-1263-1267","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "605"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "ICICI Direct's January 2027 stock picks and target prices",
+  "type": "bar",
+  "version": "2026-11-25"
+}

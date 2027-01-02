@@ -43,7 +43,7 @@ a wake plans or runs a task, and before an operator command acts on one.
 A window covers the knob that says how far back a reader opens a ledger,
 such as `collect.seen_window_days`. A ledger or series a console read opens keeps
 every month file the widest read can touch, counted in month files because a
-month is not thirty days. The picture and digest-fragment windows equal
+month is not thirty days. The picture window equals
 `retention.image_months` at 30 days a month. A ledger published to the Data
 explorer keeps at least the widest console window preset.
 
@@ -181,7 +181,6 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/raw/summary-quality-evals/`, `state/compact/summary-quality-evals/` | Keep | until the yearly expiry of `config/gardener/compact-summary-quality-evals.json`, 36 calendar months after a year ends | the evidence behind every published quality claim, so a monthly figure is computed from the rows when a chart draws it ([evaluation.md](evaluation.md#design-rationale)) |
 | `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | Lossless pack, then delete | until the yearly expiry of `config/gardener/compact-visual-design-attempts.json`, 36 calendar months after a year ends | preserve each actual attempt, including none and refusal, until expiry; no aggregate or permanent summary |
 | `state/raw/published/`, `state/compact/published/` | Keep | until the yearly expiry of `config/gardener/compact-published.json`, 36 calendar months after a year ends. The **read** carries the cover, `collect.published_window_days`, committed at 730 days | forgetting an address republishes it as new, so only that expiry may remove history, and the gardener loader refuses a compaction that keeps fewer days than the cover |
-| `state/day-metrics/` | Keep | none of its own | about 13 KB a day, measured 2026-09-12 over 23 committed days, and the only place a band count or an extraction census survives item-health row expiry |
 | `state/raw/visual-prunes/`, `state/compact/visual-prunes/` | Keep | until the yearly expiry of `config/gardener/compact-visual-prunes.json`, 36 calendar months after a year ends | it is property 5 - the record of what the prune did, including the passes that deleted nothing |
 | `state/raw/feed-retirements/`, `state/compact/feed-retirements/` | Keep | until the yearly expiry of `config/gardener/compact-feed-retirements.json`, 36 calendar months after a year ends | a retirement is a fact that something happened, so a whole-history read through the native ledger declaration takes no window; nothing calls it now. The committed ledger holds no row |
 | `state/raw/feed-ingest-plan/`, `state/compact/feed-ingest-plan/` | Delete (lookup) | until the yearly expiry of the five `config/gardener/compact-feed-ingest-plan-*.json` declarations, 36 calendar months after a year ends | discovered, selected and rejected articles, feed health state and planner runs: one run's planning detail, which no total replaces |
@@ -202,7 +201,7 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/raw/harvest-corpus-runs/`, `state/compact/harvest-corpus-runs/` | Keep | until the yearly expiry of `config/gardener/compact-harvest-corpus-runs.json`, 36 calendar months after a year ends | the verified outcome of each harvest attempt |
 | `state/raw/live-telemetry-runs/`, `state/compact/live-telemetry-runs/` | Keep | until the yearly expiry of `config/gardener/compact-live-telemetry-runs.json`, 36 calendar months after a year ends | what each live telemetry snapshot packed, skipped and failed |
 | `state/raw/pages-publications/`, `state/compact/pages-publications/` | Keep | until the yearly expiry of `config/gardener/compact-pages-publications.json`, 36 calendar months after a year ends | what each site publication run decided, built and deployed |
-| `state/digest-fragments/` | Delete (lookup) | 390 days, `config/gardener/digest-fragments.json`; a dry run today, so nothing is removed | each run's own block of a published day; the assembled day under `frontend/public/digest/` is kept for ever |
+| `state/digest-fragments/` | Delete (lookup) | 5 days before today, `config/gardener/digest-fragments.json`; the history squash then drops them from git | each run's own block of a published day; the assembled day under `frontend/public/digest/` is kept for ever |
 | `state/raw/traces/pipeline-tests/` | Delete (lookup) | 90 days, `config/gardener/trials.json`; a dry run today, so nothing is removed | step timings of pipeline trial runs |
 | `state/raw/pipeline-tests/`, `state/compact/pipeline-tests/` | Delete (lookup) | until the yearly expiry of the `config/gardener/compact-trial-*.json` declarations, 36 calendar months after a year ends | item health, quality scores, visual attempts and machine records of trial runs, kept apart from production ledgers |
 
@@ -211,8 +210,8 @@ is the count of month files a console read can open, and no read opens a visual
 | Artefact | Policy | Age | Why that policy |
 | --- | --- | --- | --- |
 | `corpus/reference-dataset-*/`, `corpus/story-dataset-1/`, `corpus/event-pairs-1/`, `corpus/encoder-comparison-1/` | Keep | none | evaluation sets built by hand-run tools; no scheduled run appends to them, so question 1 stops here |
-| `<dataset_root>/active/<sha256>.jsonl` | Delete (eviction) | `capacity_rows` and monthly replacement allowance in `config/corpus-harvester/harvest-corpus.json` | clean article parts named by the snapshot, never discovered from the tree |
-| `<dataset_root>/corpus.meta.json` | Keep | none | the verified article snapshot and its frozen monthly replacement policy |
+| `<dataset_root>/active/part-<slot>.jsonl` | Delete (eviction) | capacity and rolling residence in `config/corpus-harvester/harvest-corpus.json` | clean articles in configured slot names, never discovered from the tree |
+| `<dataset_root>/active/rotation.json` | Replace | when a harvest changes the corpus | the elapsed-time replacement allowance; the former `corpus.meta.json` is removed on cutover |
 | `<dataset_root>/squash-main-history.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
 
 The bytes those rows add to **git history** are a separate problem with a separate
@@ -342,10 +341,10 @@ previous guard of that shape here enumerated twelve paths, covered two
 collections out of nineteen, and was deleted the day it shipped
 ([../reference/agent-notes/gates-and-builds.md](../reference/agent-notes/gates-and-builds.md),
 2026-09-06). Deriving the table from code moves the list rather than removing it,
-and several collections build their paths outside the ledger writer - the Work
-job's trace files and the Digest Publisher's day-metrics writer each hold their own -
-so the generator is a subsystem rather than a row of one plan. What is left is a
-named rule with a printed command, which is checked at review.
+and some collections build their paths outside the ledger writer - the Work
+job's trace files hold their own, for one - so the generator is a subsystem
+rather than a row of one plan. What is left is a named rule with a printed
+command, which is checked at review.
 
 **Compaction is safe because it validates its replacement before taking the
 source.** A period is unpacked only when the new file can be read and compared
@@ -392,7 +391,7 @@ happened. That is evidence rather than measurement, and evidence does not expire
 - [../architecture/publishing/console-payloads.md](../architecture/publishing/console-payloads.md) -
   the published copies and the windows the console draws over them.
 - [../reference/harvest-corpus-api.md](../reference/harvest-corpus-api.md) - the
-  clean article window and its monthly replacement policy.
+  clean article window and its rolling replacement policy.
 - [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #2 (the Pages ceiling),
   Guardrail #12 (nothing costs more as the repository grows), section 7 (the one
   force-push exception), section 12 (what a test may read).

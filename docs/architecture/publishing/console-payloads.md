@@ -77,20 +77,19 @@ registry refresh, browser questions, shared addresses and answer copies.
 
 ## The producers
 
-Digest Publisher writes day metrics before preparing the band so the band
-can include the current candidate.
+Digest Publisher stages the day, its manifest and the publication inventory
+before it composes the band, so the band includes the current candidate.
 
 | Producer | Writes | Reads |
 | --- | --- | --- |
-| `prepare-console-band.ts` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
-| `build-day-metrics.ts` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
+| `prepare-console-band.ts` | `console/band.json` | native run manifests over the widest window, published counts from `publication.json` and the newest day's `digest.json`; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
 | `stage-digest-source-health.ts` | `source-health.json` | the planner's `feed-health-state` and `rejected-articles` rows, and item-health, over named days |
 
-The native publication reader for DayMetrics loads only the named UTC day of
-`summary-quality-evals` and `item-health`. It selects an indexed year, month,
+The day reader (`read-day-ledger-rows.ts`) loads only the named UTC day of
+`summary-quality-evals` or `item-health`. It selects an indexed year, month,
 or day before raw files, then settles attempts and the ledger's own business
-keys. Missing or unreadable evidence is reported and omitted, as in the
-existing producer; no later raw file is added to an already indexed day.
+keys. Missing or unreadable evidence is reported and omitted; no later raw file
+is added to an already indexed day.
 
 The band finds its newest manifest over the bounded named-month cover,
 including the whole month of the plan being assembled. A delayed older plan
@@ -120,15 +119,17 @@ The Digest Publisher composes the band
 Two things about where it reads from:
 
 - **The runs and site size come from native `run.json`; published-item counts
- come from native `state/day-metrics`.** The band never opens `digest.json`.
- Public machine, run-days and day-metrics mirrors, their producers and knobs
- are retired. Native raw/compact state and the state day-metrics writer stay.
+ come from `publication.json`, the inventory beside the digest.** The only day
+ file the band opens is the newest day's `digest.json`, for the articles read
+ only in part. Public machine and run-days mirrors, their producers
+ and knobs are retired. Native raw/compact state stays.
  The publisher
  [fetches only what the band reads](../../../services/digest-publisher/src/materialize-console-inputs.ts):
- the run manifests and state day-metrics of the widest `console.window_presets`
- span ending at the newest published day, then at most one more span back for the
- earlier settings a change is measured against. It no longer derives publication
- input windows from the deleted public-copy knobs.
+ the run manifests of the widest `console.window_presets` span ending at the
+ newest published day and that day's file, then at most one more span back for
+ the earlier settings a change is measured against, and lays the candidate's
+ day, manifest and inventory over them. It no longer derives publication input
+ windows from the deleted public-copy knobs.
 - **The day's sealed Work evidence is read whether or not it has landed.** The
   publisher lays the admitted Work files over the base's raw day listing for
   `item-health`, `summary-quality-evals` and `host-fingerprint` and reads the
@@ -477,6 +478,13 @@ plan's own ordering would have landed a change that missed its oracle by 56 KB
 and looked finished. The same measurement is why 28 payload keys were left
 inlined - 97 KB spread over four more serial hops buys nothing and breaks
 decision 2's cold-load ceiling. Measured 2026-09-09.
+
+**A day is counted from the records that already hold it.** Planned and failed
+come from the run manifests, published and cut short from the day files (the
+band takes published counts from `publication.json`), and scores and item
+health from the packed ledgers. A per-day summary under `state/day-metrics/`
+repeated these figures and needed its own producer, contract and storage, so it
+was removed rather than converted to Parquet.
 
 ## Rejected alternatives
 

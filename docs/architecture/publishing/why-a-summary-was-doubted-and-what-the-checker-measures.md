@@ -21,9 +21,9 @@ source disclosure lists only the dates actually served. Change markers still
 come from saved history, not the live rows. Refresh re-reads both native
 windows at the current preset without changing the saved evidence.
 The cards and their daily disclosure remain private build-time inputs; their
-published-summary count comes from distinct day metrics, not score-row counts.
-Bounded dates from the publication inventory preserve the shared published-day
-window without opening payload items or reconstructing reasons. No live
+published-summary count counts each published item once, from the day file, not
+score rows. Bounded dates from the publication inventory preserve the shared
+published-day window without reconstructing reasons. No live
 ledger values or ledger-read metadata are serialized into the route page data.
 A missing private input and a recorded quiet input say different things.
 

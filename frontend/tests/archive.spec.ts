@@ -21,7 +21,8 @@ test('one archive form preserves drafts, constrains the list by date and links t
 	const field = page.locator('#archive-query');
 	const fieldFrame = page.locator('[data-archive-form] .field');
 	const position = await field.boundingBox();
-	await heading.focus();
+	// The title takes no focus; a click starts the Tab order from it.
+	await heading.click();
 	await page.keyboard.press('Tab');
 	await expect(field).toBeFocused();
 	expect(await field.evaluate((node) => node.matches(':focus-visible'))).toBe(true);

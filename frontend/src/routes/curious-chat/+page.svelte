@@ -93,19 +93,25 @@
 		if (!held || !judges || !talk || !text || talk.busy || held.loading || !held.target) return;
 		// Asking again from an answer leaves what the reader is typing.
 		if (text === question.trim()) question = '';
-		const turn = talk.open(text, followUp);
+		let turn = talk.open(text, followUp);
 		await tick();
 		scrollToEnd();
-		const model = await held.prepare();
-		if (!model) {
+		for (;;) {
+			const model = await held.prepare();
+			if (!model) {
+				talk.drop(turn);
+				question ||= text;
+				return;
+			}
+			const answered = await talk.answer(turn, model, judges, { budget: held.budget, furthest });
+			if (!answered) {
+				talk.drop(turn);
+				question ||= text;
+			}
+			// A model that failed while answering hands the question to the next one.
+			if (!turn.modelFailed || !held.giveUp(model, turn.record.error ?? '')) break;
 			talk.drop(turn);
-			question ||= text;
-			return;
-		}
-		const answered = await talk.answer(turn, model, judges, { budget: held.budget, furthest });
-		if (!answered) {
-			talk.drop(turn);
-			question ||= text;
+			turn = talk.open(text, followUp);
 		}
 		await held.refreshKept();
 	}
@@ -142,6 +148,7 @@
 		if (!held?.device || !talk) return;
 		saveChatExport({
 			app_build: version,
+			app_commit: __APP_COMMIT__,
 			model: held.ready?.model ?? null,
 			device: held.device,
 			load_attempts: held.attempts,
@@ -157,7 +164,7 @@
 		content="{data.settings.tagline}. Ask about the latest stories in {data.ui.site_title}. Answers cite their sources." />
 </svelte:head>
 
-<section data-surface="chat" class="chat">
+<section data-surface="chat" class="chat" class:asked={turns.length > 0}>
 	<SiteHeader title={data.ui.site_title} pageName={data.settings.name} chatName={data.ui.chat_name}>
 		{#snippet pageMark()}<ChatGlyph size={18} />{/snippet}
 		{#snippet actions()}
@@ -221,6 +228,22 @@
 		flex-direction: column;
 		gap: var(--space-5);
 		padding-block: var(--space-4);
+	}
+	/* The bar runs edge to edge; the thread and the box keep the reading frame. */
+	.thread,
+	.chat > :global(.dock) {
+		inline-size: 100%;
+		max-inline-size: var(--frame-reading);
+		margin-inline: auto;
+		padding-inline: var(--gutter);
+	}
+	/* Once a question is asked, the answers and the box share one column of reading width. A phone is that
+	   column already, and its box runs to the edges. */
+	@media (min-width: 640px) {
+		.asked .thread,
+		.asked :global(.dock) {
+			inline-size: min(100%, calc(var(--measure) + 2 * var(--gutter)));
+		}
 	}
 	/* The bar draws its outline and ground only under the pointer. */
 	.new-chat {

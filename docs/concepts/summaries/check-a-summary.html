@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How a summary is checked - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="summaries.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.pieces { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
+		.piece { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 2.75rem; align-items: center; gap: var(--space-2); color: var(--color-text-tertiary); font-size: var(--text-sm); }
+		.piece .track { position: relative; block-size: 1.1rem; border-radius: var(--radius-full); background: var(--color-surface-sunken); }
+		.piece .span { position: absolute; inset-block: 0; border-radius: var(--radius-full); background: color-mix(in srgb, var(--part) 30%, transparent); }
+		.piece output { font-variant-numeric: tabular-nums; text-align: end; }
+		.piece.counts { color: var(--color-text); font-weight: 700; }
+		.piece.counts .span { background: var(--part); }
+
+		.scale { position: relative; display: flex; block-size: 1rem; margin-block: var(--space-3) var(--space-1); }
+		.scale .low { background: var(--band-low); border-radius: var(--radius-full) 0 0 var(--radius-full); }
+		.scale .medium { background: var(--band-medium); }
+		.scale .high { background: var(--band-high); border-radius: 0 var(--radius-full) var(--radius-full) 0; }
+		.scale .marker { position: absolute; inset-block: -0.35rem; inline-size: 0.3rem; border-radius: var(--radius-full); background: var(--color-text); box-shadow: 0 0 0 2px var(--color-surface); transform: translateX(-50%); transition: inset-inline-start 0.16s; }
+		.zone-names { display: flex; font-size: var(--text-sm); font-weight: 700; text-align: center; }
+		.zone-names .low { color: var(--band-low); }
+		.zone-names .medium { color: var(--band-medium); }
+		.zone-names .high { color: var(--band-high); }
+		.cuts { color: var(--color-text-tertiary); font-size: var(--text-xs); }
+		.band-panel.unscored .scale, .band-panel.unscored .zone-names, .band-panel.unscored .slider { opacity: 0.35; }
+		.band-result { border: 1px solid var(--tone); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tone) 10%, var(--color-surface)); padding: var(--space-3) var(--space-4); }
+		.band-result p { margin: 0; }
+		.band-result .word { font-size: var(--text-lg); font-weight: 700; line-height: var(--leading-lg); }
+
+		.views { display: grid; gap: var(--space-4); margin-block-start: var(--space-4); align-items: start; }
+		@container (min-width: 46rem) { .views { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+		.operator { border: 1px solid var(--color-rule-strong); border-radius: var(--radius-lg); background: var(--color-surface-sunken); padding: var(--space-4); }
+		.operator dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+		.operator dt { color: var(--color-text-tertiary); }
+		.operator dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
+		.operator blockquote { margin: 0; border: 1px solid var(--color-rule); border-radius: var(--radius-md); background: var(--color-surface); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }
+		.operator p { color: var(--color-text-secondary); font-size: var(--text-sm); }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="summaries">
+			<h1>How a summary is checked</h1>
+			<p class="lead">A second model, the checker, scores how well the article supports the summary, from 0 to 1. The score puts it in a band for the people who run the digest. Readers see neither.</p>
+
+			<h2 id="the-checker" data-rail="The checker">A second model reads both</h2>
+			<p>The checker is a different model from the writer, so the writer never marks its own work, and it never picks between drafts. A long article is read in overlapping pieces and the best piece counts: a claim is supported if any part of the article supports it.</p>
+			<div class="panel by-checker">
+				<p class="kicker">A long article, read in three pieces (made-up scores)</p>
+				<div class="actions" id="combine" role="group" aria-label="How to combine the pieces"></div>
+				<div class="pieces" id="pieces"></div>
+				<p id="combined" aria-live="polite"></p>
+			</div>
+			<p class="quiet">When the article was cut, the checker also scores the summary against the whole article. That second score is recorded, but only the first, against what the writer saw, sets the band (<a href="../planner/where-a-path-stops.html#after-summary">the two side by side</a>).</p>
+
+			<h2 id="bands" data-rail="Bands">Three bands</h2>
+			<p>Move the score. The cut-offs are the ones the digest uses.</p>
+			<div class="panel band-panel" id="band-panel">
+				<div class="scale" aria-hidden="true">
+					<span class="low"></span><span class="medium"></span><span class="high"></span>
+					<span class="marker" id="marker"></span>
+				</div>
+				<div class="zone-names" aria-hidden="true"><span class="low">Low</span><span class="medium">Medium</span><span class="high">High</span></div>
+				<p class="cuts" id="cuts"></p>
+				<div class="slider">
+					<label for="score">Support score</label>
+					<output id="score-text" for="score"></output>
+					<input id="score" type="range" min="0" max="1" step="0.01">
+				</div>
+				<div class="actions" id="presets" role="group" aria-label="Examples"></div>
+				<div class="band-result" id="band-result" aria-live="polite"></div>
+			</div>
+
+			<h2 id="what-readers-see" data-rail="Who sees what">What a reader sees, and what an operator sees</h2>
+			<p>Move the score above and compare. The reader&rsquo;s card never changes.</p>
+			<div class="views">
+				<section aria-labelledby="reader-view">
+					<p class="kicker" id="reader-view">Reader</p>
+					<div id="reader"></div>
+				</section>
+				<section aria-labelledby="operator-view">
+					<p class="kicker" id="operator-view">Operator console</p>
+					<div class="operator">
+						<dl>
+							<dt>Score</dt><dd id="kept-score"></dd>
+							<dt>Band</dt><dd id="kept-band"></dd>
+							<dt>Reason</dt><dd id="kept-reason"></dd>
+						</dl>
+						<p>The console draws the spread of each day&rsquo;s scores against the two cut-offs. Its advice for a flagged summary:</p>
+						<blockquote>Automated check found a possible mismatch. Read the original.</blockquote>
+					</div>
+				</section>
+			</div>
+
+			<h2 id="limits" data-rail="Limits">What a score cannot tell you</h2>
+			<ul class="cards by-checker">
+				<li><strong>Supported is not true</strong><p>If the article is wrong, a faithful summary repeats it, and scores well.</p></li>
+				<li><strong>Menus can pass</strong><p>If the page reader picks up menus instead of the story, a summary of the menus can still look supported.</p></li>
+				<li><strong>Untested against people</strong><p>No person has judged a summary yet, so nobody knows how often a band is wrong.</p></li>
+				<li><strong>Long articles can be marked down</strong><p>A summary that draws on both ends of a long article may fit no single piece well.</p></li>
+			</ul>
+
+			<p class="reference">
+				The rules in full: <a href="../evaluation.md">evaluation</a>,
+				<a href="../evaluation.md#the-window-a-score-was-measured-over">the pieces a score is measured over</a>,
+				<a href="../../architecture/evaluation/digest-faithfulness.md">the checker on the build machine</a> and
+				<a href="../../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md">what the console shows</a>.
+				Which stories may lead: <a href="../../architecture/publishing/how-top-stories-are-scored.md#who-can-lead">how top stories are scored</a>.
+			</p>
+		</div>
+	</main>
+	<script src="../planner/score-planner-articles.js"></script>
+	<script src="list-summary-story.js"></script>
+	<script src="draw-summary-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.summaryStory;
+			const { SETTINGS, gradeBand } = window.plannerScore;
+			const { element, offerChoices, drawStory } = window.summaryParts;
+			const byId = (id) => document.getElementById(id);
+			const capital = (word) => word[0].toUpperCase() + word.slice(1);
+
+			// A made-up long article in three overlapping pieces: where each starts and ends, and its score.
+			const PIECES = [[0, 45, 0.38], [28, 73, 0.86], [55, 100, 0.55]];
+			const best = Math.max(...PIECES.map(([, , score]) => score));
+			const average = PIECES.reduce((sum, [, , score]) => sum + score, 0) / PIECES.length;
+			function combine(useBest) {
+				byId('pieces').replaceChildren(...PIECES.map(([from, to, score], at) => {
+					const span = element('span', 'span');
+					span.style.insetInlineStart = from + '%';
+					span.style.inlineSize = to - from + '%';
+					const counts = !useBest || score === best;
+					return element('div', counts ? 'piece counts' : 'piece', element('span', '', 'Piece ' + (at + 1)),
+						element('span', 'track', span), element('output', '', score.toFixed(2)));
+				}));
+				const value = useBest ? best : average;
+				const band = gradeBand(value, SETTINGS).band;
+				byId('combined').replaceChildren(element('strong', '', (useBest ? 'Best piece: ' : 'Average: ') + value.toFixed(2) + ', ' + band + ' band.'),
+					useBest ? ' This is the score that counts.'
+						: ' Not used: an average would mark a supported summary down just because its article is long.');
+			}
+			offerChoices(byId('combine'), ['Best piece (used)', 'Average (not used)'], (at) => combine(at === 0))(0);
+
+			byId('reader').append(drawStory({ outlet: S.outlet, headline: S.headline, summary: S.summary }));
+
+			const slider = byId('score');
+			const panel = byId('band-panel');
+			const percent = (value) => value * 100 + '%';
+			for (const [zone, share] of [['low', SETTINGS.bandMedium], ['medium', SETTINGS.bandHigh - SETTINGS.bandMedium], ['high', 1 - SETTINGS.bandHigh]]) {
+				for (const part of panel.querySelectorAll('.scale .' + zone + ', .zone-names .' + zone)) part.style.flex = '0 0 ' + percent(share);
+			}
+			byId('cuts').textContent = 'Medium from ' + SETTINGS.bandMedium.toFixed(2) + ', high from ' + SETTINGS.bandHigh.toFixed(2) + '.';
+
+			const NEXT = {
+				high: 'Published, with no mark on the page. It can lead Top stories.',
+				medium: 'Published, with no mark on the page. It can still lead Top stories.',
+				low: 'Published, with no mark on the page. It cannot lead Top stories.'
+			};
+			function show(score) {
+				const { band, reason } = gradeBand(score, SETTINGS);
+				panel.classList.toggle('unscored', score === null);
+				if (score !== null) {
+					slider.value = score;
+					byId('marker').style.insetInlineStart = 'clamp(0.15rem, ' + percent(score) + ', calc(100% - 0.15rem))';
+				}
+				byId('marker').hidden = score === null;
+				byId('score-text').textContent = score === null ? 'none' : score.toFixed(2);
+				const result = byId('band-result');
+				result.style.setProperty('--tone', 'var(--band-' + band + ')');
+				result.replaceChildren(
+					element('p', 'word', score === null ? 'Medium, not scored' : capital(band)),
+					element('p', '', score === null
+						? 'Published as medium, and recorded as not scored: a missing score never counts as high.'
+						: NEXT[band]));
+				byId('kept-score').textContent = score === null ? 'none' : score.toFixed(2);
+				byId('kept-band').textContent = band;
+				byId('kept-reason').textContent = reason === null ? 'none needed' : reason.replace('_', ' ');
+			}
+
+			const PRESETS = [['The made-up story', S.score], ['Drifts a little', 0.65], ['Barely supported', 0.3], ['No score', null]];
+			const choose = offerChoices(byId('presets'), PRESETS.map(([name]) => name), (at) => {
+				if (at >= 0) show(PRESETS[at][1]);
+			});
+			slider.addEventListener('input', () => {
+				choose(-1);
+				show(Number(slider.value));
+			});
+			choose(0);
+		})();
+	</script>
+</body>
+</html>

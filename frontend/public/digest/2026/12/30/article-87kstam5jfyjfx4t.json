@@ -1,0 +1,51 @@
+{
+  "axis_titles": {
+    "size": "Relative cost to the shopper",
+    "x": "Price per kilogram (AUD)",
+    "y": "Serving size or unit of sale"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [
+      "m4",
+      "m5"
+    ],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-87kstam5jfyjfx4t",
+  "marks": [
+    {"derived": null,"element_id": "quantity-2147-2152","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "$","value": "2.6"},
+    {"derived": null,"element_id": "quantity-2315-2318","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "$","value": "21"},
+    {"derived": null,"element_id": "quantity-2121-2123","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "8"},
+    {"derived": null,"element_id": "quantity-2277-2280","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "23"},
+    {"derived": null,"element_id": "quantity-2183-2188","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "4.4"},
+    {"derived": null,"element_id": "quantity-2365-2368","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "13"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Apples $8/kg, carrots $2.60/kg, steak tin $4.40","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Burgers $23, coffee $21, sweet cereal $13","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Grocery prices at a single Arnhem Land store",
+  "type": "bubble",
+  "version": "2026-11-25"
+}

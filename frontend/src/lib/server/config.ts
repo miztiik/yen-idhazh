@@ -33,6 +33,13 @@ import {
 	BrowserSpeechConfigSchema,
 	type BrowserSpeechConfig
 } from '../../../../packages/common-contracts/src/schemas/config-files/browser-speech-config.schema';
+import {
+	ThinkleSettingsSchema,
+	type ThinkleSettings
+} from '../../../../packages/common-contracts/src/schemas/config-files/thinkle-settings.schema';
+import { CORPUS_DATASET_ROOT_PATTERN, SQUASH_CHECKPOINT_NAME } from '../../../../packages/common-contracts/src/corpus-layout';
+import { HistoryPolicySchema } from '../../../../packages/common-contracts/src/schemas/gardener-task.schema';
+import { MainHistorySquashCheckpointSchema } from '../../../../packages/common-contracts/src/schemas/main-history-squash-checkpoint.schema';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -775,7 +782,7 @@ interface RawConfig {
  * leading-block
  * knobs are read by the pipeline, which decides the block at assemble and
  * publishes the answer on the day - the page draws what it is handed and
- * re-decides nothing. The four `offline_` knobs are read by
+ * re-decides nothing. The `offline_` knobs are read by
  * `scripts/build-worker-switch.mjs`, which bakes them into the service worker
  * and into the file that retires it.
  * `items_per_topic` is retired and read by nothing at all.
@@ -802,13 +809,16 @@ const BUILD_ONLY_KEYS = [
 	'offline_version',
 	'offline_retired_through',
 	'offline_days_kept',
-	'offline_bytes_kept'
+	'offline_bytes_kept',
+	'offline_isolate_pages'
 ] as const;
 
 /** The `digest` block: everything `UiConfig` holds, plus the knobs
  * `uiConfig()` deliberately leaves out of what it hands a browser. */
 type DigestBlock = Partial<UiConfig> &
-	Partial<Record<(typeof BUILD_ONLY_KEYS)[number], number>>;
+	Partial<Record<Exclude<(typeof BUILD_ONLY_KEYS)[number], 'offline_isolate_pages'>, number>> & {
+		offline_isolate_pages?: boolean;
+	};
 
 /** Shared console and explorer knobs. `consoleConfig()` keeps only its declared fields. */
 type ConsoleBlock = Partial<ConsoleConfig> & Partial<Record<`explorer_${string}`, any>>;
@@ -1168,6 +1178,11 @@ export function explorerConfig(): ExplorerConfig {
 	};
 }
 
+/** Thinkle's committed settings, checked as the producer checks them. */
+export function thinkleSettings(): ThinkleSettings {
+	return ThinkleSettingsSchema.parse(readJson('config', 'thinkle', 'settings.json'));
+}
+
 /** The named console files, validated before Vite defines the browser value. */
 export function routeConsoles(): RouteConsoles {
 	const files: Record<string, unknown> = {};
@@ -1247,6 +1262,12 @@ export function feedNewsrooms(): Record<string, string> {
 	);
 }
 
+/** Each curated publisher's display name by its stable ID. */
+export function publisherNames(): Record<string, string> {
+	const catalog = readJson<{ publishers?: { id: string; display_name: string }[] }>('config', 'sources.json');
+	return Object.fromEntries((catalog?.publishers ?? []).map(({ id, display_name }) => [id, display_name]));
+}
+
 export interface ReaderPaletteCounts {
 	stancePairs: number;
 	labelTones: number;
@@ -1270,7 +1291,9 @@ export function readerPaletteCounts(): ReaderPaletteCounts {
 
 export interface OperationsCorpusConfig {
 	readonly capacity_rows: number;
-	readonly monthly_refresh_percent: number;
+	readonly residence_days: number | null;
+	/** Places old articles may leave empty; 0 means only a replacement removes one. */
+	readonly headroom_rows: number;
 	readonly schedule_slots_utc_min: readonly number[];
 }
 
@@ -1288,32 +1311,45 @@ export function parseDailyCronMinutes(workflowText: string): number[] {
 	return [...slots].sort((a, b) => a - b);
 }
 
-/** Configured corpus capacity, monthly refresh share, and scheduled UTC harvest slots. */
+/** Configured corpus capacity, rolling residence target, headroom and scheduled UTC harvest slots. */
 export function operationsCorpusConfig(): OperationsCorpusConfig {
-	const policy = readJson<{ capacity_rows?: unknown; monthly_refresh_percent?: unknown }>(
+	const policy = readJson<{ capacity_rows?: unknown; rotation?: { residence_days?: unknown; headroom_rows?: unknown } }>(
 		'config', 'corpus-harvester', 'harvest-corpus.json'
 	);
 	const capacity = typeof policy?.capacity_rows === 'number' && Number.isSafeInteger(policy.capacity_rows) && policy.capacity_rows > 0
 		? policy.capacity_rows : 5000;
-	const refresh = typeof policy?.monthly_refresh_percent === 'number' && Number.isSafeInteger(policy.monthly_refresh_percent) &&
-		policy.monthly_refresh_percent >= 0 && policy.monthly_refresh_percent <= 100
-		? policy.monthly_refresh_percent : 10;
+	const residence = policy?.rotation?.residence_days;
+	const residenceDays = typeof residence === 'number' && Number.isFinite(residence) && residence > 0 ? residence : null;
+	const headroom = policy?.rotation?.headroom_rows;
+	const headroomRows = typeof headroom === 'number' && Number.isSafeInteger(headroom) && headroom > 0 ? headroom : 0;
 	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'digest.yml');
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
-	return { capacity_rows: capacity, monthly_refresh_percent: refresh, schedule_slots_utc_min: slots };
+	return { capacity_rows: capacity, residence_days: residenceDays, headroom_rows: headroomRows, schedule_slots_utc_min: slots };
 }
 
 export interface OperationsGardenerConfig {
 	readonly shards: number;
 	readonly schedule_slots_utc_min: readonly number[];
+	/** The squash of main's history: days between runs and the UTC day it last pushed; null where undeclared. */
+	readonly squash: { readonly every_days: number; readonly last_run: string | null } | null;
 }
 
-/** Configured Gardener shard count and scheduled daily UTC wake slots. */
+function historySquash(): OperationsGardenerConfig['squash'] {
+	const declared = readJson('config', 'gardener', 'squash-main-history.json');
+	if (declared === null) return null;
+	const { every_days } = HistoryPolicySchema.parse(declared);
+	const root = readJson<{ dataset_root?: unknown }>('config', 'corpus-harvester', 'harvest-corpus.json')?.dataset_root;
+	const stamp = typeof root === 'string' && CORPUS_DATASET_ROOT_PATTERN.test(root)
+		? readJson(root, SQUASH_CHECKPOINT_NAME) : null;
+	return { every_days, last_run: stamp === null ? null : MainHistorySquashCheckpointSchema.parse(stamp).last_run };
+}
+
+/** Configured Gardener shard count, scheduled daily UTC wake slots and the history squash. */
 export function operationsGardenerConfig(): OperationsGardenerConfig {
 	const policy = readJson<{ shards?: unknown }>('config', 'gardener', 'config', 'idhazh_gardener.json');
 	const shards = typeof policy?.shards === 'number' && Number.isSafeInteger(policy.shards) && policy.shards > 0
 		? policy.shards : 5;
 	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'idhazh-gardener.yml');
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
-	return { shards, schedule_slots_utc_min: slots };
+	return { shards, schedule_slots_utc_min: slots, squash: historySquash() };
 }

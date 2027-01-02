@@ -84,9 +84,10 @@ outgrows it.
 Sometimes a clock would answer a different question from the one asked. Then the
 answer is a cheaper cover, not a shorter memory.
 
-**One run, or one date.** The day metrics read one day of item-health rows through
-`readOperatorLedgerDays`. It is bounded by construction - the date is the
-question, and a clock on it would only change the question.
+**One run, or one date.** The console band reads the newest published day's
+item-health rows through `readOperatorLedgerDays`. It is bounded by
+construction - the date is the question, and a clock on it would only change the
+question.
 
 ### 3. Unbounded, on purpose, and it says so
 
@@ -132,7 +133,7 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | Read | What it opens | Its cover |
 | --- | --- | --- |
 | `readSourceHealthEvidence` in `services/digest-publisher`, at every publication | the planner's `feed-health-state` compact files and named raw day folders, and the item-health and `rejected-articles` files of the publishing record | named UTC days: the longer of the planner's lifecycle and `collect.reliability_window_days` windows plus `feedback.request_report_closed_days`, and the newest `collect.source_yield_min_complete_days` recorded item-health days looked for within twice that many calendar days |
-| `readOperatorLedgerDays` in `backend/digest-publication`, for the day metrics | the compact indexes of one door ledger, the one compact file that serves each day it is handed, and the raw files of only the days no index names. A day of a packed year opens that year's whole file, once however many of its days are asked | the days its caller names |
+| `readOperatorLedgerDays` in `backend/digest-publication`, for the day reader | the compact indexes of one door ledger, the one compact file that serves each day it is handed, and the raw files of only the days no index names. A day of a packed year opens that year's whole file, once however many of its days are asked | the days its caller names |
 | `loadSimilarityPreparation`, called by Council preparation | the days of the window the council offers, through `openCouncilLedgerReader`: the compact indexes of `state/compact/content-similarity-judge/pair-verdicts/`, the compact file that serves each day, and the raw files under `state/raw/content-similarity-judge/pair-verdicts/` of only the days no index names; plus each offered day's raw folder so a night repaired after the gardener recorded it as quiet is not named again | the council's offered window, a handful of nights the venue hands in, so the same days on the thousandth night as on the first. The ledger is asked for those days and never walked |
 | `loadSimilaritySettlement` and `replay-threshold-advice-cli.ts`, reading `pair-verdicts` | the days the review window names, through `openCouncilLedgerReader`, and tonight's raw folder for the learned review. Advice uses only the just-filed batch for tonight. For a frozen check, the exact reader opens the raw files or packed shard of each named attempt, never another attempt's rows | `thresholds.max_window_nights` (falling back to `thresholds.window_nights`): the days ending on the reviewed digest, named by date arithmetic. The same declared dates bound frozen verification and the collecting job's sparse checkout |
 | `followSimilarityHistory`, called by Council preparation | named prior UTC days in `threshold-history`, filtered to the selected scorer; the newest compatible row can supply a gap without opening any verdict shard | `draw.thresholds_lookback_days` in the Judge settings |
@@ -170,7 +171,7 @@ native span.
 
 | Read | What it opens | Its cover |
 | --- | --- | --- |
-| `prepareConsoleBand`, called by the Digest Publisher on every publication | native manifests and state day-metrics; native host-fingerprint, feed-health, item-health and eval rows through the publisher's own index-selected readers | the widest configured console span, plus at most one equal-length walkback independently for settings and checker movement; never `digest.json` |
+| `prepareConsoleBand`, called by the Digest Publisher on every publication | native manifests, `publication.json` and the newest day's `digest.json`; native host-fingerprint, feed-health, item-health and eval rows through the publisher's own index-selected readers | the widest configured console span, plus at most one equal-length walkback independently for settings and checker movement; no other day file |
 
 **The obsolete public mirrors no longer list source trees.** The band finds its
 newest native manifest within the configured month cover, then reads a bounded
@@ -228,7 +229,7 @@ the last day there was.
 | Voices' build-time feed preview in `frontend/src/routes/console/voices/+page.server.ts` | the `feed-health-state` compact indexes, then its packed days inside the console's default window, through `sliceFromDisk` | the default window, ending on the newest published day or the newest packed feed day, whichever is earlier |
 | Summaries' `storyClustersQuery` | named count and provenance fields from accepted `story-clusters` observations | the shared UTC preset ending on the newest digest day available to the panel |
 | Hardware's declared questions in `frontend/src/lib/console/queries/machine.ts` | published compact indexes and selected native cells from host-fingerprint, item-health and run-shards through the browser query door. `console/machine/records.ts` and `console/machine/counters.ts` consume those answers, not private manifests | each question declares `newest-day`, `window` or `widest`; the route's selected window or widest configured preset bounds the read. `runShardsQuery` uses `widest` for the exact recorded shard counts |
-| `payload.dayMetrics` | one record a date | the dates handed in |
+| `payload.publishedDay` | one day payload a date | the dates handed in |
 | `payload.indexMonths` | the published search-index listing, sliced to the newest months | `LEDGER_WINDOW_MONTHS`, where the caller takes it |
 
 

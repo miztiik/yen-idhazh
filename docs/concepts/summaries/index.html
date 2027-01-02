@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How an article gets its summary - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<link rel="stylesheet" href="summaries.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.flow li:last-child { grid-column: 1 / -1; }
+		@container (min-width: 34rem) { .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); } .flow li:last-child { grid-column: auto; } }
+		@container (min-width: 50rem) { .flow { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+		.trip { display: grid; gap: var(--space-4); margin-block-start: var(--space-4); align-items: start; }
+		@container (min-width: 46rem) { .trip { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+		.step-detail { border-block-start: 4px solid var(--part); }
+		.step-detail h3 { margin: 0; }
+		.step-detail p { color: var(--color-text-secondary); }
+		.step-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
+		.step-detail dt { color: var(--color-text-tertiary); font-weight: 700; }
+		.step-detail dd { margin: 0; }
+		.step-detail a { font-weight: 600; }
+		.step-detail .nav { display: flex; justify-content: space-between; gap: var(--space-2); border-block-start: 1px solid var(--color-rule); padding-block-start: var(--space-3); }
+		.step-detail .nav button:disabled { visibility: hidden; }
+		.stamp { display: inline-block; margin-block-start: var(--space-3); border: 1px solid var(--color-rule-strong); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); color: var(--color-text-secondary); font-size: var(--text-sm); }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="summaries">
+			<h1>How an article gets its summary</h1>
+			<p class="lead">The planner picks the articles. A language model on the build machine writes each summary, a second model checks it, and a chart is added only when one helps. Follow one made-up story through.</p>
+
+			<h2 data-rail="One trip">One article, five steps</h2>
+			<p class="quiet">Press a step, or walk through with Next. The story builds up beside it.</p>
+			<ul class="legend" id="legend" aria-label="Who does each step"></ul>
+			<ol class="flow" id="flow"></ol>
+			<div class="trip">
+				<div class="panel step-detail" id="detail" aria-live="polite"></div>
+				<section aria-labelledby="so-far-title">
+					<p class="kicker" id="so-far-title">The story so far (made up)</p>
+					<div id="so-far"></div>
+				</section>
+			</div>
+
+			<h2>Look inside</h2>
+			<ul class="links">
+				<li><a href="write-a-summary.html">How it is written</a> - what the model is given, and what it may answer.</li>
+				<li><a href="check-a-summary.html">How it is checked</a> - the support score, its bands and what a reader sees.</li>
+				<li><a href="draw-a-chart.html">When a chart appears</a> - and why most stories get none.</li>
+				<li><a href="when-a-step-fails.html">When a step fails</a> - what still publishes, and what is recorded.</li>
+			</ul>
+
+			<p class="reference">
+				The rules in full: <a href="../pipeline-loop.md">the pipeline</a>,
+				<a href="../../architecture/summarize/prompt.md">the summary model's prompt</a>,
+				<a href="../evaluation.md">evaluation</a> and
+				<a href="../../architecture/publishing/visuals.md">visual planning</a>.
+				The step before this one: <a href="../planner/index.html">how the planner picks articles</a>.
+			</p>
+		</div>
+	</main>
+	<script src="../planner/score-planner-articles.js"></script>
+	<script src="list-summary-story.js"></script>
+	<script src="draw-summary-parts.js"></script>
+	<script>
+		(function () {
+			'use strict';
+			const S = window.summaryStory;
+			const { SETTINGS, gradeBand } = window.plannerScore;
+			const { element, drawStory, drawUntrusted } = window.summaryParts;
+			const WHO = { code: 'Code', writer: 'Summary model', checker: 'Checker', reader: 'Published' };
+			const written = { outlet: S.outlet, headline: S.headline, summary: S.summary };
+
+			const supported = () => {
+				const { band } = gradeBand(S.score, SETTINGS);
+				const name = element('strong', '', band + ' band');
+				name.style.color = 'var(--band-' + band + ')';
+				return element('p', 'stamp', 'Recorded, not shown: support score ' + S.score.toFixed(2) + ', ', name);
+			};
+			const STEPS = [
+				{ name: 'Prepare', who: 'code',
+					what: 'The planner has already fetched the page and cleaned its text. Here a very long article is shortened, and marked as cut.',
+					takes: 'The article\u2019s headline and text', gives: 'The text, marked as untrusted data',
+					fails: ['A cut article still publishes, and says how much was read.', 'write-a-summary.html#long-articles'], failsLabel: 'If too long',
+					page: ['write-a-summary.html', 'How it is written'],
+					story: () => [drawUntrusted(S.sourceHeadline, S.article)] },
+				{ name: 'Write', who: 'writer',
+					what: 'The summary model reads this project\u2019s instructions and the article, kept apart. It answers with a headline, a summary and a few labels, in a fixed shape.',
+					takes: 'Instructions, then the article as data', gives: 'A headline, a summary and labels',
+					fails: ['No usable summary means no story. The other articles carry on.', 'when-a-step-fails.html#refused-replies'],
+					page: ['write-a-summary.html', 'How it is written'],
+					story: () => [drawStory(written)] },
+				{ name: 'Chart or not', who: 'writer',
+					what: 'When the article has figures to compare, the same model is asked once more whether a chart helps. Code checks every figure before a chart is kept.',
+					takes: 'The article and the figures code found in it', gives: 'A chart, or nothing',
+					fails: ['A chart that fails costs only the picture, never the summary.', 'draw-a-chart.html#no-chart'],
+					page: ['draw-a-chart.html', 'When a chart appears'],
+					story: () => [drawStory(written, { chart: S.chart })] },
+				{ name: 'Check', who: 'checker',
+					what: 'A second model scores how well the article supports the summary, and the score gives it a band.',
+					takes: 'The article and the summary', gives: 'A score from 0 to 1, and a band',
+					fails: ['If the checker is unavailable, the story publishes, recorded as not scored.', 'when-a-step-fails.html#break-something'],
+					page: ['check-a-summary.html', 'How it is checked'],
+					story: () => [drawStory(written, { chart: S.chart }), supported()] },
+				{ name: 'Publish', who: 'reader',
+					what: 'The story joins the day. Readers get the headline, the summary, any chart and a link to the original, but not the score.',
+					takes: 'All of the above', gives: 'A story in the day\u2019s digest',
+					fails: ['A failed story is left out of the day, and the reason is recorded.', 'when-a-step-fails.html#records'],
+					page: ['check-a-summary.html#what-readers-see', 'What readers see'],
+					story: () => [drawStory(written, { chart: S.chart })] }
+			];
+
+			document.getElementById('legend').append(...Object.entries(WHO).map(([who, name]) =>
+				element('li', 'by-' + who, element('span', 'swatch'), name)));
+
+			const flow = document.getElementById('flow');
+			const detail = document.getElementById('detail');
+			const soFar = document.getElementById('so-far');
+			const buttons = STEPS.map((step, at) => {
+				const button = element('button', 'by-' + step.who, element('strong', '', step.name), element('small', '', WHO[step.who]));
+				button.type = 'button';
+				button.addEventListener('click', () => show(at));
+				flow.append(element('li', '', button));
+				return button;
+			});
+
+			const link = (href, text) => {
+				const anchor = element('a', '', text);
+				anchor.href = href;
+				return anchor;
+			};
+			const jump = (label, at) => {
+				const button = element('button', 'pill', label);
+				button.type = 'button';
+				button.disabled = at < 0 || at >= STEPS.length;
+				button.addEventListener('click', () => {
+					show(at);
+					const next = [...detail.querySelectorAll('.nav button')].find((other) => other.textContent === label && !other.disabled);
+					(next ?? buttons[at]).focus({ preventScroll: true });
+				});
+				return button;
+			};
+
+			function show(at) {
+				const step = STEPS[at];
+				buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === at)));
+				detail.className = 'panel step-detail by-' + step.who;
+				detail.replaceChildren(
+					element('h3', '', step.name),
+					element('p', '', step.what),
+					element('dl', '', element('dt', '', 'Takes'), element('dd', '', step.takes),
+						element('dt', '', 'Gives'), element('dd', '', step.gives),
+						element('dt', '', step.failsLabel ?? 'If it fails'), element('dd', '', link(step.fails[1], step.fails[0]))),
+					element('p', '', link(step.page[0], step.page[1] + ' \u2192')),
+					element('div', 'nav', jump('\u2190 Back', at - 1), jump('Next \u2192', at + 1)));
+				soFar.replaceChildren(...step.story());
+			}
+			show(0);
+		})();
+	</script>
+</body>
+</html>

@@ -6,7 +6,7 @@ import { stringify } from "csv-stringify/sync";
 import { GenerateModelCompletionResponseSchema } from "@idhazh/llama-serving/contracts";
 import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { councilHostUptimeMs, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
-import { readChatVerdict, verdictJsonSchema, VERDICT_JSON_SCHEMA } from "../src/read-chat-verdict";
+import { readChatVerdict, verdictJsonSchema } from "../src/read-chat-verdict";
 import { readSimilaritySystemPrompt, SimilarityJudgeSchema, type SimilarityConfig } from "../src/read-similarity-config";
 import { boundedReasoningBudget } from "../src/declare-similarity-settings";
 import { similarityBoundedReading, similarityReadingStamp, similarityUserTurn } from "../src/derive-similarity-reading";
@@ -26,7 +26,8 @@ test("only one normally finished assistant verdict object is admitted, without n
   for (const word of ["YES", "NO", "UNCLEAR"] as const) {
     for (const content of [JSON.stringify({ verdict: word }), JSON.stringify({ verdict: word }, null, 2)]) {
       expect(readChatVerdict({ ...reply(content), logprobs: { content: "not native evidence" } }))
-        .toEqual({ verdict: word, reason: null, margin: null, window: null });
+        .toEqual({ verdict: word, reason: null, reason_cleaned: false, reason_other_characters: false,
+          margin: null, window: null });
     }
   }
   for (const content of ["YES", '"YES"', '{"verdict":"Yes"}', '{"verdict":"YES","explanation":"same"}',
@@ -54,24 +55,25 @@ test("only one normally finished assistant verdict object is admitted, without n
   }
 });
 
-test("explained replies admit only bounded printable notes on non-YES answers, without repairing a reading", () => {
+test("a noted verdict stands whatever its note holds, and only NO or UNCLEAR keeps the cleaned note", () => {
   const explanation = { enabled: true, max_chars: 8 };
   for (const verdict of ["NO", "UNCLEAR"] as const) {
     for (const reason of ["Distinct", '"\\{a}!.?']) {
       expect(readChatVerdict(reply(JSON.stringify({ verdict, reason })), explanation))
-        .toEqual({ verdict, reason, margin: null, window: null });
+        .toMatchObject({ verdict, reason, reason_cleaned: false });
     }
     expect(readChatVerdict(reply(`{"verdict":"${verdict}","reason":"\\u0041"}`), explanation).reason).toBe("A");
-    for (const reason of ["", " ", "x".repeat(9), "\n", "a\tb", "\u007f", "\u00e9", null, 3]) {
-      expect(readChatVerdict(reply(JSON.stringify({ verdict, reason })), explanation).verdict).toBeNull();
+    for (const [reason, kept] of [["", null], [" ", null], ["x".repeat(9), "x".repeat(8)], ["\n", null],
+      ["a\tb", "a b"], ["\u007f", "?"], ["\u00e9", "e"], [null, null], [3, null]] as const) {
+      expect(readChatVerdict(reply(JSON.stringify({ verdict, reason })), explanation))
+        .toMatchObject({ verdict, reason: kept });
     }
-    for (const content of [{ verdict }, { verdict, reason: "Valid.", extra: true }]) {
-      expect(readChatVerdict(reply(JSON.stringify(content)), explanation).verdict).toBeNull();
-    }
+    expect(readChatVerdict(reply(JSON.stringify({ verdict })), explanation)).toMatchObject({ verdict, reason: null });
+    expect(readChatVerdict(reply(JSON.stringify({ verdict, reason: "Valid.", extra: true })), explanation).verdict)
+      .toBeNull();
   }
-  expect(readChatVerdict(reply('{"verdict":"YES"}'), explanation).reason).toBeNull();
-  for (const reason of [null, "", "Same."]) {
-    expect(readChatVerdict(reply(JSON.stringify({ verdict: "YES", reason })), explanation).verdict).toBeNull();
+  for (const content of [{ verdict: "YES" }, { verdict: "YES", reason: "Same." }]) {
+    expect(readChatVerdict(reply(JSON.stringify(content)), explanation)).toMatchObject({ verdict: "YES", reason: null });
   }
   const valid = '{"verdict":"NO","reason":"Distinct"}';
   expect(readChatVerdict(reply(valid, "length"), explanation).verdict).toBeNull();
@@ -94,7 +96,7 @@ test("chat owns the template and closes configured thought with answer room in e
   const swapped = similarityChatRequest(config, "Right summary", "Left summary");
   expect(forward).toMatchObject({
     response_format: { type: "json_schema", json_schema: {
-      name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
+      name: "similarity_verdict", strict: true, schema: verdictJsonSchema(judge.explanation),
     } }, temperature: 0, stream: false, n: 1,
     reasoning_budget_tokens: budget, reasoning_budget_message: "",
     chat_template_kwargs: { ...model.chat_template_kwargs, enable_thinking: true },
@@ -119,15 +121,16 @@ test("chat owns the template and closes configured thought with answer room in e
   expect(similarityReadingStamp(config.system, model.id, 0).judge_policy_version).toBe("2026-12-10");
 });
 
-test("disabled output sections preserve the baseline wire bytes and digests, while enabled requests change all meaning stamps", async () => {
+test("the committed prompt offers YES or NO with a reason, and asking for the reason changes the meaning stamp", async () => {
   const runtime = await readSimilarityPreparationSettings(join(ROOT, "config"));
   const judgeFile = runtime.judge;
   const budget = boundedReasoningBudget(judgeFile.reasoning);
   if (budget === null) throw new Error("Bounded reasoning required");
   const { entry: model } = await readServingPreset({ configRoot: join(ROOT, "config"), modelsFile: judgeFile.models_file });
   const prompt = "config/prompts/compare-articles.txt";
-  const system = await readSimilaritySystemPrompt(ROOT, prompt, judgeFile.explanation);
-  const judge = { ...judgeFile, reasoning: { mode: "on" as const, budget_tokens: budget } };
+  const plain = { enabled: false, max_chars: 140 };
+  const system = await readSimilaritySystemPrompt(ROOT, prompt, plain);
+  const judge = { ...judgeFile, reasoning: { mode: "on" as const, budget_tokens: budget }, explanation: plain };
   const config: SimilarityConfig = { judge, model, system, canaries: [], windowHours: 24 };
   const baseline = similarityChatRequest(config, "Left", "Right");
   const { max_tokens: _max, ...sampling } = model.sampling;
@@ -138,36 +141,32 @@ test("disabled output sections preserve the baseline wire bytes and digests, whi
     n: 1, stream: false,
     cache_prompt: !Object.hasOwn({ ...model.server, ...judge.server_overrides }, "--no-cache-prompt"),
     response_format: { type: "json_schema", json_schema: {
-      name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
+      name: "similarity_verdict", strict: true, schema: verdictJsonSchema(plain),
     } }, stop: [], reasoning_budget_tokens: budget, reasoning_budget_message: "",
     chat_template_kwargs: { ...model.chat_template_kwargs, enable_thinking: true },
     messages: [{ role: "system", content: system }, { role: "user", content: similarityUserTurn("Left", "Right") }],
   };
   expect(JSON.stringify(baseline)).toBe(JSON.stringify(expected));
-  const oldStamp = similarityReadingStamp(system, model.id, 0);
-  expect(oldStamp).toMatchObject({
-    prompt_digest: "84b79a959df1c561a676769731c0b5f27d1cf3f6c3d3548ccf9b9c034b10983b",
-    grammar_digest: "7484b0dab3a4387ebeee340fa1fa4c699c45a2a18b67c4c69b5ed98be6f9b9c5",
-    judge_policy_version: "2026-12-10",
-  });
-  expect(await runtime.readJudgeStamp()).toEqual(oldStamp);
+  const plainStamp = similarityReadingStamp(system, model.id, 0);
+  expect(plainStamp.judge_policy_version).toBe("2026-12-10");
   expect(similarityChatRequest({ ...config, judge: { ...judge, explanation: { enabled: false, max_chars: 1 } } },
     "Left", "Right")).toEqual(baseline);
-  const explanation = { enabled: true, max_chars: 140 };
+  const explanation = judgeFile.explanation;
   const explained = await readSimilaritySystemPrompt(ROOT, prompt, explanation);
-  expect(explained).not.toContain("No explanation");
-  expect(explained).toContain("at most 140 characters");
-  expect(explained).not.toContain("{max_chars}");
+  expect(system).not.toContain('"reason"');
+  expect(explained).toContain('"verdict" (YES or NO), then "reason"');
   const request = similarityChatRequest({ ...config, system: explained, judge: { ...judge, explanation } }, "Left", "Right");
   const schema = verdictJsonSchema(explanation);
-  expect(schema.anyOf![1]!.required).toEqual(["verdict", "reason"]);
-  expect(Object.keys(schema.anyOf![1]!.properties!)).toEqual(["verdict", "reason"]);
-  expect(schema.anyOf![1]!.properties!.reason).toEqual({ type: "string", minLength: 1, maxLength: 140 });
+  expect(schema.required).toEqual(["verdict", "reason"]);
+  expect(Object.keys(schema.properties!)).toEqual(["verdict", "reason"]);
+  expect(schema.properties!.verdict).toEqual({ type: "string", enum: ["YES", "NO"] });
+  expect(schema.properties!.reason).toEqual({ type: "string", minLength: 1, maxLength: explanation.max_chars });
   const envelope = similarityBoundedReading(model, budget, explanation);
   const stamp = similarityReadingStamp(explained, model.id, 0, envelope.grammar, explanation);
-  expect(stamp.prompt_digest).not.toBe(oldStamp.prompt_digest);
-  expect(stamp.grammar_digest).not.toBe(oldStamp.grammar_digest);
+  expect(stamp.prompt_digest).not.toBe(plainStamp.prompt_digest);
+  expect(stamp.grammar_digest).not.toBe(plainStamp.grammar_digest);
   expect(stamp.judge_policy_version).toBe("2026-12-21");
+  expect(await runtime.readJudgeStamp()).toEqual(stamp);
   const longestJson = JSON.stringify({ verdict: "UNCLEAR", reason: "" }, null, 2).length + 6 * explanation.max_chars;
   expect(request.max_tokens).toBe(budget
     + Buffer.byteLength(model.thinking_close!) + longestJson + 1);
@@ -225,9 +224,9 @@ for (const enabled of [false, true]) {
       });
       const canaries = JSON.parse(await readFile(join(ROOT, "config/judges/content-similarity-canaries.json"), "utf8"))
         .pairs as { id: string; expected: string }[];
-      const recorded = [...canaries.flatMap(pair => [pair.expected, pair.expected]), "NO", "UNCLEAR"]
+      const recorded = [...canaries.flatMap(pair => [pair.expected, pair.expected]), "NO", "YES"]
         .map(verdict => ({ ...reply(JSON.stringify({
-          verdict, ...(enabled && verdict !== "YES" ? { reason: `${verdict} note.` } : {}),
+          verdict, ...(enabled ? { reason: `${verdict} note.` } : {}),
         })), usage: { prompt_tokens: 10, completion_tokens: 5 } }));
       let calls = 0;
       const worker = await prepareSimilarityJudge(root, startup, async body => {
@@ -240,9 +239,9 @@ for (const enabled of [false, true]) {
       expect(calls).toBe(recorded.length);
       const returned = readPairCsv(await readFile(join(root, invocation, slots.verdict)))[0]!;
       expect(returned.verdict).toBe("NO");
-      expect(returned.verdict_swapped).toBe("UNCLEAR");
+      expect(returned.verdict_swapped).toBe("YES");
       expect(returned.verdict_reason).toBe(enabled ? "NO note." : "");
-      expect(returned.verdict_swapped_reason).toBe(enabled ? "UNCLEAR note." : "");
+      expect(returned.verdict_swapped_reason).toBe("");
       const runner = readSimilarityRunner(await readFile(join(root, invocation, slots.runner)));
       expect(runner.judge_policy_version).toBe(enabled ? "2026-12-21" : "2026-12-10");
       const reasons = runner.canary_reasons === null ? {} : JSON.parse(runner.canary_reasons);

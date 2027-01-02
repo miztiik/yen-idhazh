@@ -45,7 +45,7 @@
     "budget_tokens": 128
   },
   "explanation": {
-    "enabled": false,
+    "enabled": true,
     "max_chars": 140
   },
   "request_timeout_minutes": 30,
@@ -68,5 +68,5 @@
       "fact_check": "prompts/judge-topic-tree/fact-check.txt"
     }
   },
-  "version": "2026-12-29"
+  "version": "2027-01-02"
 }

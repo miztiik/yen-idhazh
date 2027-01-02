@@ -12,6 +12,7 @@ on:
       - Place new stories
       - CI
       - Small model tests
+      - Thinkle
     branches: [main]
     types: [completed]
   workflow_dispatch:
@@ -52,6 +53,7 @@ jobs:
             (
               github.event.workflow_run.name == 'Content refresh' ||
               github.event.workflow_run.name == 'Place new stories' ||
+              github.event.workflow_run.name == 'Thinkle' ||
               (
                 github.event.workflow_run.name == 'CI' &&
                 (

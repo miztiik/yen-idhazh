@@ -43,6 +43,20 @@ wire details; verdict tests do not bind them to a particular model.
 
 **Both files travel with the run.** `Settings.digests` records the pointer file and the model file it names, because the pointer moving and the file it points at being re-tuned are two different edits and a record that held only one of them could not tell them apart.
 
+## `config/models/onnx/<id>.json` - one ONNX build per file
+
+An ONNX model build - one repository, weight format and device - is not one
+service's: any service that runs ONNX models names the builds it offers from
+here. The chat names its ladder in
+[`config/curious-chat/model-strategy.json`](../../../config/curious-chat/model-strategy.json).
+Each file holds what the
+[shared contract](../../../packages/common-contracts/src/schemas/config-files/onnx-model.schema.ts)
+declares; [what the chat reads in it](../../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md#the-models)
+says what each field does there. A build with `device` set to `cpu` can instead
+be a server build for [serve-onnx](../../architecture/serve-onnx.md), which also
+states `context_tokens`, `cpu_threads` and, for an export with no reply template,
+`reply_start`.
+
 ## Council selects its own preset
 
 Set `models_file` in `config/judges/content-similarity-judge.json` to a
@@ -140,8 +154,8 @@ selection, verification and the recorded byte identity.
 
 A stage that sends chat requests says in one setting whether its model thinks
 before it answers. That is the model's hidden thinking, and it is not the
-content-similarity judge's `explanation`, the short note that judge may write
-after NO or UNCLEAR.
+content-similarity judge's `explanation`, the short note that judge writes
+after its verdict.
 
 The words are llama.cpp's own:
 

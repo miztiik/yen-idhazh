@@ -4,7 +4,7 @@
 	import { chartWidth, dayTicks, labelWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartLabels } from '$lib/charts/label-context';
 	import { markReadout, type ReadoutFacts, type SwatchMark } from '$lib/charts/readout';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import { longDate } from '$lib/format';
 	import GardenerMark from './GardenerMark.svelte';
 	import {
@@ -17,7 +17,7 @@
 		name, label, width, density, onHover, onPick, onClear }: {
 		days: readonly string[];
 		summaries: readonly GardenerDaySummary[];
-		coarseByDay: ReadonlyMap<string, { monthlyCount: number; yearlyCount: number }>;
+		coarseByDay: ReadonlyMap<string, { monthlyCount: number; yearlyCount: number; squashCount: number }>;
 		hoverFacts: readonly ReadoutFacts[];
 		expectedShards: number;
 		chosen: number;
@@ -79,6 +79,7 @@
 		{ mark: 'recovered', label: 'Recovery', help: GARDENER_HELP_COPY.recovered, count: readable ? selectedCounts?.recovered ?? 0 : 0 },
 		{ mark: 'monthly', label: 'Monthly', help: GARDENER_HELP_COPY.monthly, count: selCoarse?.monthlyCount ?? 0 },
 		{ mark: 'yearly', label: 'Yearly', help: GARDENER_HELP_COPY.yearly, count: selCoarse?.yearlyCount ?? 0 },
+		{ mark: 'squash', label: 'Squash', help: GARDENER_HELP_COPY.squash, count: selCoarse?.squashCount ?? 0 },
 		{ mark: 'no-run', label: 'No run', help: GARDENER_HELP_COPY.noRun, count: sel?.state === 'no-run' ? 1 : 0 },
 		{ mark: 'awaiting', label: 'Awaiting data', help: GARDENER_HELP_COPY.awaiting, count: sel?.state === 'awaiting' ? 1 : 0 },
 		{ mark: 'unavailable', label: 'Unavailable', help: GARDENER_HELP_COPY.unavailable, count: sel?.state === 'unavailable' ? 1 : 0 }
@@ -121,12 +122,12 @@
 
 <div class="horizon-section" data-readout-columns={days.length}>
 	<div class="horizon-heading">
-		<ChartMethod label="About Daily shards" text="Daily shards">
+		<ExplainTip label="About Daily shards" text="Daily shards">
 			{#snippet children()}
 				<strong>Daily shards</strong>
 				<p>{GARDENER_HELP_COPY.shards}</p>
 			{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 		{#if fullWidth - plotWidth >= 1}<span>Scroll sideways for earlier days</span>{/if}
 	</div>
 
@@ -204,6 +205,7 @@
 					<div class="rollup-slot" data-readout-at={day.at}>
 						{#if coarse && coarse.monthlyCount > 0}<GardenerMark kind="monthly" size={11} />{/if}
 						{#if coarse && coarse.yearlyCount > 0}<GardenerMark kind="yearly" size={11} />{/if}
+						{#if coarse && coarse.squashCount > 0}<GardenerMark kind="squash" size={12} />{/if}
 					</div>
 				{/each}
 			</div>
@@ -239,12 +241,12 @@
 					<span class="legend-item" class:muted={typeof item.count !== 'number' || item.count === 0}
 						data-gardener-legend={item.mark}>
 						<GardenerMark kind={item.mark} size={10} />
-						<ChartMethod label={`About ${item.label}`} text={item.label}>
+						<ExplainTip label={`About ${item.label}`} text={item.label}>
 							{#snippet children()}
 								<strong><GardenerMark kind={item.mark} size={11} />{item.label}</strong>
 								<p>{item.help}</p>
 							{/snippet}
-						</ChartMethod>
+						</ExplainTip>
 						<span class="legend-count">{item.count}</span>
 					</span>
 				{/each}

@@ -171,9 +171,6 @@ test("the supervisor forwards typed site warnings and cleanup or gate failures w
   expect(decodePublisherDiagnostic({ code: "PUBLISHER_SITE_CHECK_FAILED", exit_code: 3 }, context)).toMatchObject({
     kind: "event", data: { severity: "error", code: "PUBLISHER_SITE_CHECK_FAILED", exit_code: 3 },
   });
-  expect(decodePublisherDiagnostic({ event: "optional_corpus_group_dropped", code: "cutoff" }, context)).toMatchObject({
-    kind: "event", data: { severity: "warning", code: "PUBLISHER_CORPUS_CUTOFF" },
-  });
 });
 
 test("the supervisor forwards the events of the servers the Publisher runs and its own file warnings", () => {
@@ -188,7 +185,7 @@ test("the supervisor forwards the events of the servers the Publisher runs and i
     event: "published-history-file-skipped", day: "2026-12-20",
     path: "state/compact/published/2026/12.parquet", reason: "unreadable-ledger-file",
   }, {
-    event: "day-metrics-ledger-read", ledger: "item-health", date: "2026-12-20", kind: "settled-cell",
+    event: "day-ledger-rows-read", ledger: "item-health", date: "2026-12-20", kind: "settled-cell",
     path: "raw/item-health/2026/12/20", cell: "machine_job",
   }, {
     event: "console-band-host-evidence", ledger: "host-fingerprint", day: "2026-12-20", kind: "index-missing",

@@ -6,7 +6,7 @@ import { reasonOf, type ChatRecorder } from './hold-chat-model.svelte';
 import type { ChatJudges } from './start-chat-judges';
 
 export class HeldChatJudges {
-	/** The share of the download that has arrived while loading; null when not loading. */
+	/** The share of the download that has arrived; null until bytes arrive, as when the browser kept the files. */
 	percent = $state<number | null>(null);
 	private judges: ChatJudges | null = null;
 	private readonly settings: ChatPageSettings;
@@ -40,12 +40,11 @@ export class HeldChatJudges {
 		const end = () => abort.abort();
 		for (const signal of signals) signal.addEventListener('abort', end, { once: true });
 		const total = this.downloadMb() * 1e6;
-		this.percent = 0;
 		try {
 			const { startChatJudges } = await import('./start-chat-judges');
-			this.judges = await startChatJudges(this.settings.helpers, this.settings.model_host,
+			this.judges = await startChatJudges(this.settings.helpers, this.settings.model_host, this.settings.threads,
 				(bytes) => (this.percent = Math.min(100, Math.floor((bytes / total) * 100))), abort.signal);
-			this.record('curious-chat.helpers.loaded', this.judges.models);
+			this.record('curious-chat.helpers.loaded', { ...this.judges.models, threads: this.judges.threads });
 			return this.judges;
 		} catch (error) {
 			if (!abort.signal.aborted) this.record('curious-chat.helpers.failed', { reason: reasonOf(error) });

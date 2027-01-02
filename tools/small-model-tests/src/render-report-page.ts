@@ -99,17 +99,17 @@ export function renderReportPage(input: {
   const title = production ? `${small} vs ${context.name(production.model)}` : `${small} on your article`;
   const views = ["overview", ...set.articles.map((_, index) => `article-${index + 1}`), "prompts", "run"];
   const stylesheets = inlineCss === null
-    ? `<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../frame.css">`
+    ? `<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../frame.css"><link rel="stylesheet" href="../site-bar.css">`
     : `<style>${inlineCss}</style>`;
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex"><title>${escape(`${reportId} - ${title}`)}</title>
 <link rel="icon" href="../../favicon.svg">${stylesheets}<style>${FONT_FACE}${STYLE}</style></head>
 <body><div><div class="frame"><div class="frame-content"><div data-surface="operator">
-<header class="bar"><button class="menu" popovertarget="site-menu" aria-label="Menu" title="Menu"><i></i><i></i><i></i></button>
-<nav id="site-menu" class="menu-list" popover aria-label="Site menu"><a href="../../curious-chat/">Curious chat</a><a href="../../console/">Console</a><a href="./">Small model tests</a><a href="../../">Today's digest</a></nav>
-<a class="wordmark" href="../../">Yen Idhazh</a><span class="crumb">Small model tests</span>
+<header class="site-bar bar"><button type="button" class="menu-button" popovertarget="site-menu" aria-label="Menu" title="Menu"><span class="burger" aria-hidden="true"><i></i><i></i><i></i></span></button>
+<nav id="site-menu" class="site-menu" popover aria-label="Site menu"><a href="../../curious-chat/">Kurious</a><a href="../../console/">Console</a><a href="../../docs/">Docs</a><a href="./">Labs</a></nav>
+<a class="wordmark" href="../../">Yen Idhazh</a><span class="bar-rule" aria-hidden="true"></span><span class="bar-label">Labs</span>
 <span class="chip code">Report ${escape(reportId)}</span><span class="spacer"></span>
 ${links ? `<a class="chip" href="${escape(links.run)}">This run</a><a class="chip" href="${escape(links.runForm)}">Run with your article</a>` : ""}</header>
 <div class="shell">${rail(context, set, views)}

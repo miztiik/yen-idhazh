@@ -2,13 +2,17 @@
 import { z } from "zod";
 import {
   AccountingDaySchema, CORPUS_VERSION, CorpusFaultReasonSchema, CountSchema, PositiveCountSchema,
-  RecordedInstantSchema, Sha256Schema as SharedSha256Schema,
+  RecordedInstantSchema, Sha256Schema as SharedSha256Schema, corpusAgeCells,
 } from "@idhazh/common-contracts";
 import type { CorpusFaultReason } from "@idhazh/common-contracts";
+import { CorpusTextSchema } from "@idhazh/common-contracts/schemas/rolling-corpus-row";
 import { ApiHostStartupSchema, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 
 // The stamp lives in common-contracts; corpus callers keep importing it beside these contracts.
 export { CORPUS_VERSION };
+export const CORPUS_SEAL_VERSION = "2027-01-01";
+export const CORPUS_JOB = "harvest-corpus";
+export const CORPUS_PUSH_RETRY_PATH = "config/push-retry.json";
 const metadata = {
   version: CORPUS_VERSION,
   readCompatibility: "initial_format; preserve historical files; incompatible changes require a read-side migration",
@@ -39,7 +43,7 @@ export const CorpusRowSchema = z.strictObject({
   version: z.literal(CORPUS_VERSION),
   url_key: Sha256Schema,
   captured_at: RecordedInstantSchema,
-  text: z.string().refine(value => value.trim().length > 0, "Corpus text must not be blank"),
+  text: CorpusTextSchema,
   truncated: z.boolean(),
 }).meta(metadata);
 export type CorpusRow = z.infer<typeof CorpusRowSchema>;
@@ -89,7 +93,7 @@ export const CorpusObservationSchema = z.strictObject({
   observed_at_utc: RecordedInstantSchema,
   status: z.enum([
     "prepared", "unchanged", "no_eligible_articles", "no_older_articles",
-    "monthly_limit_reached", "no_input", "corpus_changed", "failed",
+    "monthly_limit_reached", "no_input", "corpus_changed", "failed", "applied",
   ]),
   input_coverage: z.enum(["read", "partial", "unknown", "not_read"]),
   fault_reason: CorpusFaultReasonSchema.nullable().default(null),
@@ -111,6 +115,7 @@ export const CorpusObservationSchema = z.strictObject({
   extract_failed_items: CountSchema.nullable().default(null),
   quality_rejected_items: CountSchema.nullable().default(null),
   truncated_candidates: CountSchema.nullable().default(null),
+  ...corpusAgeCells,
 }).superRefine((value, ctx) => {
   const invalid = (message: string) => ctx.addIssue({ code: "custom", message });
   const { rows_before: before, rows_after: after, new_rows: added, evicted_rows: evicted } = value;
@@ -127,17 +132,14 @@ export const CorpusObservationSchema = z.strictObject({
 export type CorpusObservation = z.infer<typeof CorpusObservationSchema>;
 
 export const CorpusSealSchema = z.strictObject({
-  version: z.literal(CORPUS_VERSION),
+  version: z.literal(CORPUS_SEAL_VERSION),
   observation: CorpusObservationSchema,
-  baseline_manifest_sha256: Sha256Schema.nullable(),
   update: z.strictObject({
-    prepared_month: MonthSchema,
-    manifest_sha256: Sha256Schema,
-    write_part_sha256s: z.array(Sha256Schema),
-    delete_part_sha256s: z.array(Sha256Schema),
+    writes: z.array(PrivatePathSchema),
+    deletions: z.array(PrivatePathSchema),
   }).superRefine((value, ctx) => {
-    const writes = new Set(value.write_part_sha256s), deletes = new Set(value.delete_part_sha256s);
-    if (writes.size !== value.write_part_sha256s.length || deletes.size !== value.delete_part_sha256s.length) {
+    const writes = new Set(value.writes), deletes = new Set(value.deletions);
+    if (writes.size !== value.writes.length || deletes.size !== value.deletions.length) {
       ctx.addIssue({ code: "custom", message: "Part changes must be distinct" });
     }
     if ([...writes].some(key => deletes.has(key))) ctx.addIssue({ code: "custom", message: "Part changes must be disjoint" });
@@ -146,14 +148,19 @@ export const CorpusSealSchema = z.strictObject({
   if ((value.update !== null) !== (value.observation.status === "prepared")) {
     ctx.addIssue({ code: "custom", message: "Only a prepared observation carries an update" });
   }
-  if (value.update !== null && value.baseline_manifest_sha256 === null) {
-    ctx.addIssue({ code: "custom", message: "An update requires a verified baseline" });
-  }
-}).meta(metadata);
+}).meta({
+  version: CORPUS_SEAL_VERSION,
+  readCompatibility: "Current invocation only; historical seals are not replayed.",
+  changelog: [
+    { version: CORPUS_SEAL_VERSION, change: "Carry the corpus age in the observation.", why: "The receipt stores it." },
+    { version: "2026-12-30", change: "Name staged files instead of storing content digests." },
+  ],
+});
 export type CorpusSeal = z.infer<typeof CorpusSealSchema>;
 
 export const HarvestCorpusRequestSchema = z.strictObject({
   max_items: PositiveCountSchema.optional(),
+  force_add: z.boolean().optional(),
 }).meta({
   ...metadata, readCompatibility: "current_only; requests contain no source or writer controls",
 });
@@ -176,9 +183,26 @@ export const CorpusStartupSchema = z.strictObject({
     snapshot_root: PrivatePathSchema,
     scratch_root: PrivatePathSchema,
   }),
+  import_file: PrivatePathSchema.optional(),
+  publication: z.strictObject({
+    selection_path: PrivatePathSchema.optional(),
+    dispatch_count: PositiveCountSchema.optional(),
+    lease: z.uuid(),
+  }).optional(),
 }).superRefine((value, ctx) => {
   if (value.harvest.run_id !== value.run.run_id || value.harvest.attempt !== value.run.attempt) {
     ctx.addIssue({ code: "custom", message: "Harvest identity must match the shared listener run" });
+  }
+  if (value.import_file !== undefined && (value.harvest.trigger !== "manual"
+    || !value.import_file.startsWith("backend/var/") || !value.import_file.endsWith(".jsonl")
+    || value.harvest.input_root !== null || value.publication?.selection_path !== undefined
+    || value.publication?.dispatch_count !== undefined)) {
+    ctx.addIssue({ code: "custom", message: "Only a manual invocation may own one private JSONL import file" });
+  }
+  if (value.publication !== undefined && (value.harvest.input_root !== null
+    || (value.import_file === undefined && (value.publication.selection_path === undefined
+      || !value.publication.selection_path.startsWith("backend/var/") || value.publication.dispatch_count === undefined)))) {
+    ctx.addIssue({ code: "custom", message: "Publication requires a private planner selection or operator import" });
   }
 }).meta({
   ...metadata, readCompatibility: "current_only; private operator startup fixes one invocation",

@@ -1,0 +1,32 @@
+{
+  "name": "@idhazh/serve-onnx",
+  "version": "2026.12.30",
+  "private": true,
+  "type": "module",
+  "description": "Serve one ONNX chat model behind a llama-serving-shaped API on the job's runner. A child process runs Transformers.js on native ONNX Runtime, CPU only, and holds a reply to its JSON schema with the Transformers.js grammar package; the protobuf library sets 8-bit math in the graphs; the hub client names the commit, the shared model server and host route, Zod validates. No browser bundle.",
+  "exports": {
+    "./client": "./src/request-serving.ts",
+    "./contracts": "./src/declare-serving-contracts.ts",
+    "./server": "./src/start-serving.ts",
+    "./settings": "./src/load-serving-settings.ts"
+  },
+  "scripts": {
+    "serve": "bun run src/start-serving.ts",
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@huggingface/hub": "^2.19.0",
+    "@huggingface/transformers": ">=4.4.0",
+    "@huggingface/transformers-structured-output": ">=4.4.0",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/serve-model-completions": "link:../../packages/serve-model-completions",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+    "protobufjs": "^7.2.4",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

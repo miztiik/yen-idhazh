@@ -17,8 +17,6 @@ import { groupedArticles, type GroupingReading } from './story-grouping';
 
 export const SETUP_CHANGE_WORDS = 'First recorded day with a different grouping setup';
 export const JUDGE_CHANGE_WORDS = 'First recorded night with a different judge model';
-const NARROW_WINDOW_MAX_DAYS = 14;
-const NARROW_MIN_BAR_SLOT_PX = 2;
 const RETRY_BUDGET_SECONDS = 900;
 const STAGE2_GATE_SECONDS = 45;
 
@@ -211,8 +209,6 @@ export function deriveStoryClusterRunDayView(input: {
 	minBarSlotPx?: number;
 }): StoryClusterRunDayView {
 	const { runs, calendar, requestedGrain, plotWidth, minBarSlotPx = 4 } = input;
-	const narrowWindow = calendar.length <= NARROW_WINDOW_MAX_DAYS;
-	const effectiveMinSlot = narrowWindow ? Math.min(minBarSlotPx, NARROW_MIN_BAR_SLOT_PX) : minBarSlotPx;
 	const calendarSet = new Set(calendar);
 	const countsByDay = new Map<string, number>();
 	for (const row of runs) {
@@ -228,8 +224,7 @@ export function deriveStoryClusterRunDayView(input: {
 		utcDayOf: (row) => row.date,
 		requestedGrain: hasPerRunEvidence ? requestedGrain : 'day',
 		plotWidth,
-		daySlotGutterPx: narrowWindow && plotWidth < 400 ? 2 : 4,
-		minBarSlotPx: effectiveMinSlot,
+		minBarSlotPx,
 		collapseAtDays: RUN_GRAIN_COLLAPSE_DAYS,
 		projectRun: projectSingleRun,
 		summarizeDay: summarizeClusterDay

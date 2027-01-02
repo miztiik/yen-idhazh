@@ -86,18 +86,18 @@
 
 				<section class="panel outcome stage-select" id="panel-portfolio" role="tabpanel" aria-labelledby="tab-portfolio" hidden>
 					<h3>Eligible does not mean selected</h3>
-					<p>The selector fills unique-URL capacity from the whole admitted pool and records every unchosen identity.</p>
+					<p>The selector picks from the whole admitted pool, up to its unique-URL limit, and records every unchosen identity.</p>
 					<dl class="reasons">
 						<div><dt>Chosen winner</dt><dd>The record has the greatest current score. An exact numeric tie uses the smaller candidate ID.</dd></div>
 						<div><dt>Duplicate carrier</dt><dd>Another occurrence carried a canonical URL that a selected record already represents.</dd></div>
-						<div><dt>Capacity reached</dt><dd>The batch filled its unique-URL limit. There is no source quota, score threshold or reserved allocation.</dd></div>
-						<div><dt>Still eligible</dt><dd>A negative score does not stop selection. If unique eligible supply remains, the planner can fill every available slot.</dd></div>
+						<div><dt>Capacity reached</dt><dd>The batch filled its unique-URL limit. There is no source quota or reserved allocation.</dd></div>
+						<div><dt>Below the minimum</dt><dd>Once the best score left is under <span data-setting="minSelectionScore"></span> on the 0 to 1 scale, picking stops, even with slots to spare.</dd></div>
 					</dl>
 				</section>
 
 				<section class="panel outcome stage-check" id="panel-eval" role="tabpanel" aria-labelledby="tab-eval" hidden>
 					<h3>Evaluation reports; publication proceeds</h3>
-					<p>Faithfulness bands help operators inspect summaries. They do not remove the chosen article or silently rerank it.</p>
+					<p>Faithfulness bands help operators inspect summaries. They do not remove the chosen article from the day, though a low band keeps it out of Top stories.</p>
 					<dl class="reasons">
 						<div><dt>High, medium or low</dt><dd>The band is derived from the text-seen faithfulness score using current configured cuts.</dd></div>
 						<div><dt>Not scored</dt><dd>An unavailable scorer publishes with medium band and explicit <code>not_scored</code>; missing evidence cannot claim high.</dd></div>

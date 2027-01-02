@@ -97,6 +97,7 @@ export { VisualAttemptRowContract } from "./schemas/visual-attempt-row.schema";
 export * from "./schemas/run-shards-row.schema";
 export * from "./schemas/selected-top-story-row.schema";
 export * from "./schemas/selection-run-row.schema";
+export * from "./schemas/corpus-age.schema";
 export * from "./schemas/corpus-vocabulary.schema";
 export * from "./schemas/source-health-view.schema";
 export * from "./schemas/harvest-corpus-run-row.schema";
@@ -109,6 +110,8 @@ export * from "./schemas/topic-tree-cases-row.schema";
 export * from "./schemas/topic-tree-verdicts-row.schema";
 export * from "./schemas/tree-setting-trials-row.schema";
 export * from "./schemas/topic-tree-view.schema";
+export * from "./schemas/thinkle-runs-row.schema";
+export * from "./schemas/thinkle-page.schema";
 
 // The published list behind the home page's hot-topic pill.
 export * from "./schemas/hot-stories.schema";

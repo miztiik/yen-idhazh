@@ -14,6 +14,7 @@ test('a published docs page runs the site build, and a Markdown page stays docum
 		assert.equal(selectPaths([page]).code, true, page);
 	}
 	assert.equal(selectPaths(['docs/reference/html-docs-pages.md']).code, false);
+	assert.equal(ciAnswer(['docs/concepts/thinkle/index.html']).bun, true, 'the Thinkle test reads the page');
 });
 
 test('native services run their own Bun checks, and the search encoder listener also runs the backend suite', () => {
@@ -31,8 +32,8 @@ test('native services run their own Bun checks, and the search encoder listener 
 		'services/content-similarity-judge/src/score-prepared-pairs.ts',
 		'tools/council-caller/src/run-council-shard.ts', 'config/council-worker-routing.json',
 		'.github/workflows/llm-council.yml',
-		'config/top-stories.json', 'config/model-guardrails-canaries.json',
-		'config/canaries/model-guardrails/manifest.json', 'config/canaries/model-guardrails/rss/inject-sample.xml',
+		'config/top-stories.json', 'config/judges/model-guardrails/alarm-canaries.json',
+		'config/judges/model-guardrails/planted/manifest.json', 'config/judges/model-guardrails/planted/rss/inject-sample.xml',
 		'config/corpus-harvester/harvest-corpus.json',
 		'.github/workflows/feed-ingest-plan-test.yml'];
 	const listener = ['services/serve-pipeline-apis/src/create-api-app.ts',
@@ -258,7 +259,8 @@ test('Voices panel inputs keep narrow route consumers and unknown-path broad cov
 			'console-pipelines-retained-item-cost.spec.ts',
 			'console-pipelines-retained-window.spec.ts', 'console-pipelines-sufficiency.spec.ts',
 			'console-pipelines-timeline-page.spec.ts', 'console-pipelines-window-page.spec.ts',
-			'console-telemetry-heal.spec.ts', 'console-topic-thread.spec.ts', 'console-voices-journey.spec.ts']);
+			'console-telemetry-heal.spec.ts', 'console-thinkle.spec.ts', 'console-topic-thread.spec.ts',
+			'console-voices-journey.spec.ts']);
 });
 
 test('Hardware native readers and representative boundaries remain in the closed inventory', () => {

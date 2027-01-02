@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Name each outcome mark, explain it on demand and count it for the day shown. */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import OutcomeSwatch from '$lib/console/operations/OutcomeSwatch.svelte';
 	import type { OutcomeMark } from './canary-outcome-marks';
 
@@ -15,9 +15,9 @@
 	{#each entries as { outcome, mark, count } (outcome)}
 		<span data-canary-outcome={outcome}>
 			<OutcomeSwatch paint={mark} />
-			<ChartMethod label={`About ${mark.label}`} text={mark.label}>
+			<ExplainTip label={`About ${mark.label}`} text={mark.label}>
 				{#snippet children()}<p>{mark.help}</p>{/snippet}
-			</ChartMethod>
+			</ExplainTip>
 			<b>{count}</b>
 		</span>
 	{/each}

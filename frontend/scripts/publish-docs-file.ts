@@ -82,6 +82,6 @@ export function publishStylesheet(
 	return { css: rewritten, copies };
 }
 
-/** Appended to the page list, so the frame links back to the site around it. */
-export const describeSite = (repoUrl: string) =>
-	`\nglobalThis.docsSite = Object.freeze(${JSON.stringify({ home: '../', source: repoUrl })});\n`;
+/** Appended to the page list, so the frame links back to the site around it and offers its menu. */
+export const describeSite = (repoUrl: string, menu: string) =>
+	`\nglobalThis.docsSite = Object.freeze(${JSON.stringify({ home: '../', source: repoUrl, menu })});\n`;

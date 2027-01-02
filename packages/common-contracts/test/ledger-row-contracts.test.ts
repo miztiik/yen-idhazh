@@ -20,6 +20,7 @@ const STAMPS: Readonly<Record<string, string>> = {
   TopicTreeCasesRowContract: "2026-12-29",
   TopicTreeVerdictsRowContract: "2026-12-27",
   TreeSettingTrialsRowContract: "2026-12-28",
+  ThinkleRunsRowContract: "2027-01-02",
 };
 
 function contractNamed(name: string): RowContract {
@@ -27,6 +28,15 @@ function contractNamed(name: string): RowContract {
   expect(found).toBeDefined();
   return found as RowContract;
 }
+
+test("a harvest receipt written before ages still reads, with its own stamp", () => {
+  const stored = {
+    version: "2026-12-06", run_id: "2026-12-06-1", attempt: 1, digest_date: "2026-12-06", trigger: "scheduled",
+    observed_at_utc: "2026-12-06T09:00:00Z", status: "applied", input_coverage: "read", date: "2026-12-06",
+  };
+  expect(exported.corpusReceiptContract.schema.parse(stored))
+    .toMatchObject({ version: "2026-12-06", age_days_median: null });
+});
 
 test("every named contract has a stamp and a case table", () => {
   expect(Object.keys(LEDGER_ROW_CASES).sort()).toEqual(Object.keys(STAMPS).sort());

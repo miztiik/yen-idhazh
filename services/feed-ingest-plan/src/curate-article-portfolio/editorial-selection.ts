@@ -36,9 +36,9 @@ export function curateArticles(input: {
   }));
   if (prepared.size !== input.articles.length) throw new Error("Selection requires distinct candidate identities");
   const numerical = Array.from(prepared.values(), value => value.record);
-  const selected = selectDiverseArticles(numerical, limit, policy.diversity);
-  const cutoff = freshnessCutoff(input.batch.context.now, policy.global_age_ceiling_hours);
   const ceiling = maximumSelectionScore(input.inputs.harvest.config);
+  const selected = selectDiverseArticles(numerical, limit, policy.diversity, policy.min_selection_score * ceiling);
+  const cutoff = freshnessCutoff(input.batch.context.now, policy.global_age_ceiling_hours);
   const articles = selected.chosen.map((choice, index) => {
     const { article, authority, recency, passAdjustment, substance } = prepared.get(choice.record.candidate_id)!;
     const { candidate, freshness } = article;

@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2027-01-02
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -469,7 +469,8 @@ reimplementing local copies:
 | Primitive | Module | Responsibility |
 | --- | --- | --- |
 | `projectRunDaySeries` | `frontend/src/lib/console/project-run-day-series.ts` | Project runs into per-run or auto-collapsed UTC daily series without altering run order. |
-| `ChartMethod` | `frontend/src/lib/components/ChartMethod.svelte` | Vertically middle-aligned `(i)` methodology popover trigger using `<Icon id="info" size={14} />`. |
+| `ExplainTip` | `frontend/src/lib/components/ExplainTip.svelte` | The one explanation trigger: a ringed italic `i`, or a dotted-underline title when given `text`. |
+| `explainPopover` | `frontend/src/lib/components/explain-popover.ts` | Open on hover, linger on leave, pin on press and close an explanation popover; for a trigger `ExplainTip` cannot draw. |
 | `ChartCrosshair` | `frontend/src/lib/charts/ChartCrosshair.svelte` | Strictly vertical-only `1px` inspection hairline plus optional Operations `--console-selected` botanical green column selection band (whisper on hover; fuller band + `--color-accent` hairline on pin). |
 | `ChartTooltip` | `frontend/src/lib/console/ChartTooltip.svelte` | Single shared viewport-fitted hover tooltip carrying series legend colour swatches. |
 | `createDaySelection` | `frontend/src/lib/console/sync-day-selection.svelte.ts` | Reactive hover, click-to-pin, step and clear selection state synced across sibling panels in a group. |

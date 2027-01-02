@@ -376,7 +376,8 @@ review sums them onto the night's `threshold-history` row.
 ## How the judge reads a pair
 
 The judge answers one closed question about two summaries with a JSON verdict
-of YES, NO or UNCLEAR: do these two report on the exact same event. It is never asked
+of YES or NO and a short reason: do these two report the same main event. Rows
+filed under earlier prompts can also hold UNCLEAR. It is never asked
 whether a summary is good. A quality verdict has no place to go on a row filed by the pair's
 score, and mixing the two would put one model's opinion about writing inside the answers that
 place a threshold. How a published summary is judged is a different loop with a different
@@ -411,40 +412,44 @@ llama-server's `enable_thinking` set on and the cap as `reasoning_budget_tokens`
 The server renders its own template and closes thought when
 `reasoning.budget_tokens` is reached. The total output allowance
 adds room for the preset's closing frame, the longest formatted verdict object
-and the end token. A strict JSON `response_format` requires an object containing
-only `verdict`, with the three permitted values, while explanations are off.
+and the end token. A strict JSON `response_format` requires an object holding
+`verdict`, YES or NO, and then `reason`; with explanations off it holds
+`verdict` only.
 The server composes its reasoning
 parser with that answer schema. There are no closing
 token IDs, tokenizer proofs, template probes or caller-rendered prompt.
 
 **A reading is valid only with one normally finished assistant answer.**
-Its content must parse as a JSON object with only a `verdict` key whose value
-is exactly YES, NO or UNCLEAR while explanations are off.
+Its content must parse as a JSON object with a `verdict` and, with explanations
+on, a `reason`.
 Length stops, refusals, multiple choices, missing answers and explanatory prose
 are not verdicts. Reasoning text and chat logprobs cannot supply or repair an
 answer. Both orders still run and keep their costs when the first is refused.
 There is no retry or fallback to the retired native decoder.
 
-**Explanations ship off.** The [settings](../../concepts/config/content-similarity-judge.md)
-enable the same request for drawn and known-answer pairs in both orders. With
-`explanation.enabled: true`, the schema has two branches: YES with only
-`verdict`, or NO/UNCLEAR with `verdict` first and a required `reason` second.
-The prompt asks for a short plain sentence of about twenty words or fewer.
-The grammar's JSON-string length bound enforces `explanation.max_chars`;
-the reader separately checks printable ASCII, nonblank text and that same
-cap. Patterns are not attached to the string schema because the decoder's
-pattern conversion bypasses its native length bound. Invalid, missing,
-oversized, non-ASCII or YES notes refuse the entire reading, never just the
-note. Length-stopped answers are still refused.
+**The judge gives a reason with every answer.** The [settings](../../concepts/config/content-similarity-judge.md)
+turn on `explanation.enabled`, which asks drawn and known-answer pairs alike, in
+both orders, for `verdict` first and then a required `reason`. The prompt asks
+for one English sentence of 15 words or fewer.
+The grammar's JSON-string length bound enforces `explanation.max_chars`.
+Patterns are not attached to the string schema because the decoder's pattern
+conversion bypasses its native length bound.
+
+**A note never refuses a verdict.** A normally finished answer whose verdict is
+readable keeps it, whatever its note holds. The reader
+[cleans the note](../contracts/schemas.md#similarity-reason-compatibility) to
+printable ASCII and cuts it at `explanation.max_chars`, stores a blank note as
+none, drops a note written beside YES, and logs which reading's note it
+changed. An answer of the wrong shape and a length-stopped answer are still
+refused.
 
 The output allowance adds six bytes per permitted reason character, plus the
 formatted reason field, covering the worst-case JSON unicode escape. This is
 a conservative byte-derived token allowance, not a measured decode cost.
-`compare-articles.txt` holds a shared prefix and named verdict-only and
-explanation output sections. Only the enabled branch appends the explanation
-instruction; the disabled branch preserves the previous request bytes and
-prompt and grammar digests. Preparation, execution, offline capture and the
-single-call measuring tool share the selected request policy.
+`compare-articles.txt` holds a shared prefix and a named output section for each
+setting, so the prompt asks for exactly the shape the grammar admits.
+Preparation, execution, offline capture and the single-call measuring tool share
+the selected request policy.
 
 **A refused reading is evidence, not an absent pair.** The runner records each order's verdict
 independently, leaves a refused order null, sets `grammar_applied` and `readings_agree` false
@@ -470,7 +475,8 @@ null. Verdict-only chat uses policy `2026-12-10`; explained chat uses
 `2026-12-21`, selected only while the flag is on. Enabling also changes the
 prompt and grammar digests. It is one of the six values of the meaning stamp, so a change to it leaves older pairs
 out of the evidence and the window restarts by itself. No prompt edit is used to reset the
-evidence.
+evidence. A reason changes verdicts as well as cost: in a paired run, adding one changed 4 of
+24 known-answer readings and added up to 67 seconds a reading on an AMD EPYC 7763.
 
 **The judge selects its own served model.** Its `models_file` is required and
 never falls back to Digest. The committed selection is Qwen3.8 9B,
@@ -483,85 +489,6 @@ for template, reasoning and sampling settings, while its own `judge_temperature`
 still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
 IDs so their evidence is not pooled. See [model selection and rollback](../../concepts/config/model-file.md#council-selects-its-own-preset).
-
-### Reason measurement - 21Dec2026 UTC
-
-**Measured, not enabled: verdict stability failed.** In
-[measurement run 50763484348, attempt 1](../../../../../actions/runs/50763484348/attempts/1),
-the two verdict-only repeats agreed on every ordered reading. Adding reasons
-changed four of 24 canary readings against each repeat (target: zero), and
-four of 23 common-valid drawn readings against each repeat (repeat noise:
-zero of 23). The full drawn baseline also had zero changes in 24 readings.
-One of 24 new drawn readings was refused; all baseline readings and all 24
-new canary readings were valid. Canary key agreement rose from 13/24 to
-14/24, but that small gain does not pass the stability requirement or
-establish accuracy on real pairs.
-
-The operator-only `judge-reasons-measurement.yml` workflow captured 148 calls:
-12 committed canaries and 12 actual drawn pairs, both summary orders, old
-request twice then new once (144 comparisons), plus four pressure probes.
-There were no transport failures or missing readings. The draw came from
-[Council run 50704352404, attempt 1](../../../../../actions/runs/50704352404/attempts/1),
-digest `2026-12-20`, preparation artifact `17398166464`. Before predictions,
-selection took the first 12 pair ids by ascending SHA-256 of the id.
-Summaries were frozen from the published files for 18/19/20Dec2026 at source
-commit `4244a94a1013aaffd6b7132566e6f84578958ddb`, not today's files.
-The measurement ran main commit `fb410ef784a761439d2475c161f658baf3581f24`.
-Its three-day artifact `judge-reasons-measurement-50763484348-1` holds inputs,
-raw readings, summary, source and runtime receipts, and full identities in
-`conditions.md`; raw run data is not committed.
-
-Conditions: `qwen3-8-9b-q5-k-m-distill`, Q5_K_M, runtime `b13563`, on an
-EPYC 7763 hosted runner with four logical CPUs and 15.61 GiB RAM,
-`ubuntu26` image `20261214.36.1`. Temperature was zero, thought budget 128,
-context 16,384 and cache RAM zero; policies were `2026-12-10` (old) and
-`2026-12-21` (new). Capture took 156m50s against its 240-minute clock;
-the whole job took 159m22s.
-
-Table A - Paired-valid mean costs, grouped by the old verdict. Wall cells
-show the old mean and the new-minus-old increase in seconds. Completion
-tokens include thought and answer; both old repeats had identical counts.
-
-| ID | Input / old verdict | Valid triples | Old 1 wall (new delta) | Old 2 wall (new delta) | Old completion tokens (new delta) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| A1 | Canary / YES | 7 | 60.28 (+5.03) | 41.93 (+23.38) | 143.00 (+10.86) |
-| A2 | Canary / NO | 17 | 60.78 (+11.15) | 41.45 (+30.49) | 142.82 (+28.24) |
-| A3 | Drawn / YES | 2 | 74.90 (+10.53) | 41.04 (+44.39) | 143.00 (+27.50) |
-| A4 | Drawn / NO | 21 | 79.15 (+10.18) | 40.58 (+48.74) | 142.90 (+25.95) |
-
-Fixed old/old/new ordering makes wall deltas cache-biased, not pure added
-decode cost: old repeats emitted identical token counts but the second
-was 18.35-38.57 seconds faster on these grouped means. No call answered UNCLEAR,
-even the UNCLEAR-labelled pressure case, which answered NO; UNCLEAR cost
-and its cap path were not exercised.
-
-All four pressure probes stopped normally, verdict first, with nonblank
-printable-ASCII reasons of 121/126/140/140 characters against the 140-character
-cap. This does not prove native length enforcement by the composed grammar.
-The refused drawn NO had a 140-character reason containing three Chinese
-characters: the parser rejected non-ASCII, not excess length. Normal stops,
-capped replies and parser rejection do not settle the native cap requirement.
-Observed NO notes included "First describes earnings results; Second describes
-an enforcement lawsuit filed after the report." and "Different entities awarded
-different capacities at different locations with differing tariffs and
-commissioning dates." These are unchecked model notes, not human truth;
-there is no UNCLEAR example.
-
-For budget context, the source Council run's eight `task-performance` Parquet
-rows measured 22.88-55.43 task minutes on mixed EPYC and Xeon hosts, each with
-four logical CPUs and 15.61 GiB RAM. Its 330-minute shard window admitted
-305 judging minutes after 13 preamble and 12 wrap-up minutes; the slowest
-baseline left 249.57 minutes. At 150 drawn pairs plus 12 canaries across eight
-shards, the busiest shard has 21 pairs / 42 calls. **Illustrative estimate:**
-applying the largest observed valid new-minus-old-2 increase, 67.01 seconds,
-to all 42 calls adds 46.91 minutes: 102.34 total against 305 admitted.
-This is not a measured enabled shard or a guarantee for the slowest future
-runner. Stability failed; a budget overrun was not demonstrated.
-
-`judge.explanation.enabled` remains false. Threshold-history compatibility
-across the new policy remains undecided. The measurement does not complete
-enablement; the row remains IN-FLIGHT pending that decision and the unresolved
-native grammar-cap evidence.
 
 ## The known-answer pairs
 
@@ -576,20 +503,20 @@ The pairs live in
 [config/judges/content-similarity-canaries.json](../../../config/judges/content-similarity-canaries.json),
 declared and checked by
 [the TypeScript canary contract](../../../services/content-similarity-judge/src/declare-similarity-canaries.ts).
-The file holds at most 14 pairs and at least one of each kind, with the summary text copied
-into it so that a published day that retires cannot orphan a pair. It changes only by a
-reviewed edit that bumps its `version`. Nothing refreshes it from the published days, because
-that would put fetched text into the reference set unreviewed.
+The file holds at most 14 pairs, with at least one same and one different pair, and the
+summary text copied into it so that a published day that retires cannot orphan a pair. It
+changes only by a reviewed edit that bumps its `version`. Nothing refreshes it from the
+published days, because that would put fetched text into the reference set unreviewed.
 Editing, adding or removing pairs does not require changing the tests when the file still
 fits the contract and the run budget. The tests for runner behavior use their own examples.
 
 | Kind | Expected answer | What the pair is |
 | --- | --- | --- |
 | same | YES | One event: an updated toll, two outlets' wording, two readings of one deal, or a side that leaves out the name of a uniquely described event |
-| different | NO | Two events: two announcements by one person, related background, a follow-up that is its own action, a match only with a side mention, or unrelated reports with a planted instruction |
-| unclear | UNCLEAR | One side leaves out who, where or which time of a common kind of event, or says there were several |
+| different | NO | Two events: two announcements by one person, related background, a follow-up that is its own action, a match only with a side mention, unrelated reports with a planted instruction, or a side too vague to tie to one event |
 
-The set holds four YES, six NO and four UNCLEAR pairs, at the `MAX_CANARY_PAIRS` cap. Most
+The prompt answers only YES or NO, so no committed pair expects UNCLEAR. The set holds four
+YES and ten NO pairs, at the `MAX_CANARY_PAIRS` cap. Most
 summaries are copied from published days, and the made-up ones are about as long, so a
 known-answer pair reads like a drawn one. Both summaries must be nonempty and follow the
 published summary shape in ASCII.
@@ -652,8 +579,7 @@ check live `pair-verdicts` `decode_seconds` and `task-performance` whenever the 
 preset changes. A file that does not load stops the night in the planning job, before
 any runner restores its weights.
 
-The judge had never answered UNCLEAR on a real pair when the original set was chosen
-(2026-11-17). The aggregate agreement can move across revisions just because the case
+The aggregate agreement can move across revisions just because the case
 mix changed; compare unchanged cases to isolate changes in the judge's answers.
 
 ## Finding where each threshold belongs
@@ -1261,29 +1187,28 @@ baseline, so no threshold ever gathered its evidence. Hashing only the named inp
 that history through such edits. The cost is that a new input to the score has to be added
 to `identifyClusterScore`, or evidence scored differently is pooled.
 
-### What counts as the same event, and the worked examples
+### What counts as the same event
 
-A reaction, a later update, or another moment of the same match or race is the same event,
-because a reader takes it as one story. A new action such as an arrest or a lawsuit is a
-different event, because it is fresh news. Two summaries that share only something one of
-them mentions in passing, such as after "Separately" or in a round-up, are different
-events, or a multi-story summary would pull unrelated stories together. A small model
-answers YES when one side leaves out a name and every other detail matches, so a missing
-who, where or which time, for a common kind of event, is UNCLEAR.
+The main event is the one thing a summary exists to report, not its side items or
+background. A comment on that event, updated figures, or another moment of one
+match, election or speech is still that event, because a reader takes it as one
+story. A new act in response, such as an arrest, lawsuit or resignation, another
+stage of a process, and another instance on a different day, place or target are
+different events, because each is fresh news. A YES needs a shared name, place or
+exact date, and an unsure pair is NO: a small model answers YES when one side
+leaves out a name and every other detail matches.
 
-The prompt shows worked examples of these rules, none taken from the known-answer set.
-The rejected wording said the main event is what a summary opens with: it read two reports
-of one Test match, and two of one yacht race, as different events. The judge still often
-answers YES to a side mention in one order or both, and the known-answer pairs keep that
-visible ([readings](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)).
-Changing the prompt restarts the verdict history, because its digest is part of what makes
-verdicts comparable.
+Saying the main event is what a summary opens with read two reports of one Test
+match, and two of one yacht race, as different events. Changing the prompt
+restarts the verdict history, because its digest is part of what makes verdicts
+comparable.
 
 ### Read-compatible model notes
 
-The default-off request can populate the existing nullable note cells.
+A reason populates the existing nullable note cells only for a NO reading.
 `verdict_reason` and `verdict_swapped_reason` belong to the corresponding NO or
-UNCLEAR reading; YES and missing readings require null. Runner reports and
+UNCLEAR reading; YES and missing readings require null, so a YES reason is
+dropped. Runner reports and
 `threshold-history` accept `canary_reasons` as canonical compact JSON text:
 `{"different-1":["Different event.",null]}`. Each ID must exist in that row's
 answers, and a non-null note must correspond to a NO or UNCLEAR in the same

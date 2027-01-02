@@ -15,7 +15,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	src: ['app.d.ts', 'query-engine-assets.d.ts', 'service-worker.ts'],
 	'src/lib': [
-		'archive-calendar.ts', 'bands.ts', 'chart-evidence.ts', 'day-shape.ts', 'day-stamp.svelte.ts', 'feed-health.ts', 'format.ts',
+		'add-isolation-headers.ts', 'archive-calendar.ts', 'bands.ts', 'chart-evidence.ts', 'day-shape.ts', 'day-stamp.svelte.ts', 'feed-health.ts', 'format.ts',
 		'hide-on-scroll.ts', 'links.ts', 'make-policed-worker-url.ts', 'offline.generated.ts', 'offline.ts', 'readstate.ts', 'reveal.ts', 'theme.ts', 'track-utc-day.ts'
 	],
 	'src/lib/assist': [
@@ -23,7 +23,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'weights.ts'
 	],
 	'src/lib/charts': [
-		'ChartCrosshair.svelte', 'day-slots.ts', 'deviation-mark.ts', 'fleet-cache.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
+		'ChartCrosshair.svelte', 'day-slots.ts', 'fleet-cache.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
 		'colour-scheme.ts', 'fleet-identity.ts', 'lock-readout-height.ts', 'machine-colour.ts', 'machine-name.ts',
 		'label-context.ts', 'machine.ts', 'measured-trend.ts', 'ordered-matrix.ts', 'rank.ts', 'readout.ts', 'round-bar-top.ts', 'run-history.ts', 'run-yield.ts', 'series.ts',
 		'skeleton.ts', 'sparkline.ts', 'stack-types.ts', 'targetbar.ts',
@@ -38,14 +38,17 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'status-block-style.ts', 'StatusBlocks.svelte', 'statusBlocks.ts', 'TileStrip.svelte', 'tileStrip.ts',
 		'TimingBubbles.svelte', 'timingBubbles.ts', 'trialGains.ts'
 	],
+	'src/lib/charts/flag-deviations': [
+		'describe-deviation.ts', 'DeviationIcon.svelte', 'DeviationMarks.svelte', 'draw-mark.ts', 'find-deviations.ts'
+	],
 	'src/lib/components': [
-		'ArchiveSearch.svelte', 'AskAboutStory.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatComposer.svelte',
+		'ArchiveSearch.svelte', 'AskAboutStory.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatComposer.svelte',
 		'ChatEmptyState.svelte', 'ChatGlyph.svelte', 'ChatModelPicker.svelte', 'ChatRunLine.svelte', 'ChatSources.svelte',
 		'ChatTurnActions.svelte',
 		'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'ConsoleRouteFrame.svelte', 'ConsoleRouteSheet.svelte', 'ConsoleWindowPopover.svelte', 'DayNotice.svelte',
-		'DayStamp.svelte', 'DeviationIcon.svelte',
-		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
+		'DayStamp.svelte', 'DeltaBadge.svelte',
+		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'ExplainTip.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'HotTopicDetail.svelte',
 		'InfoPopover.svelte', 'ItemMeta.svelte',
 		'ItemVisual.svelte', 'KpiCard.svelte', 'LensChips.svelte', 'ListenDock.svelte', 'ListenToList.svelte',
@@ -58,8 +61,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'SlidingGroove.svelte',
 		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte', 'SpeedControl.svelte', 'SpeedWheel.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
-		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte', 'VoiceMenu.svelte', 'WayOutArrow.svelte',
-		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'
+		'ThemeToggle.svelte', 'ThinkleGlyph.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte', 'VoiceMenu.svelte', 'WayOutArrow.svelte',
+		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte', 'explain-popover.ts'
 	],
 	'src/lib/components/stories': [
 		'DayLine.svelte', 'Developing.svelte', 'NewsroomLine.svelte', 'StoryBoard.svelte', 'StoryCard.svelte',
@@ -78,7 +81,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
-	'src/lib/console/queries': ['declared-query.ts', 'guardrails.ts', 'hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/queries': ['declared-query.ts', 'guardrails.ts', 'hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'thinkle.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/thinkle': [
+		'ThinkleChoicePanel.svelte', 'ThinkleInfluencePanel.svelte', 'ThinkleRunsPanel.svelte', 'ThinkleSpreadPanel.svelte',
+		'ThinkleVerdictsPanel.svelte', 'ThinkleView.svelte', 'thinkle-influence.ts', 'thinkle-record.ts'
+	],
 	'src/lib/console/guardrails': [
 		'CanaryChanges.svelte', 'CanaryGridPanel.svelte', 'CanaryHeadlines.svelte', 'CanaryProblemsPanel.svelte',
 		'CanaryRunsPanel.svelte', 'GuardrailsObservations.svelte', 'JudgeSummaryPanel.svelte', 'OutcomeKey.svelte',
@@ -96,8 +103,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'run-timeline.ts', 'shard-rates.ts', 'site-cost-per-item.ts', 'stage-timings.ts', 'visual-attempts.ts', 'visual-refusals.ts'
 	],
 	'src/lib/console/operations': [
-		'GardenerActivity.svelte', 'GardenerDayReceipt.svelte', 'GardenerHorizon.svelte', 'GardenerMark.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
-		'gardener-activity.ts', 'gardener-reports.ts', 'layout-gardener-attempts.ts', 'live-telemetry.ts', 'operation-reads.svelte.ts', 'pages-publication.ts', 'status-block-rules.ts', 'tabs.ts'
+		'CompactionCoverage.svelte', 'GardenerActivity.svelte', 'GardenerDayReceipt.svelte', 'GardenerHorizon.svelte', 'GardenerMark.svelte',
+		'LedgerRankingPanel.svelte', 'LedgerStoragePanel.svelte', 'LedgerTrendChart.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
+		'CorpusAgeChart.svelte', 'CorpusCadencePlot.svelte', 'CorpusFlowPlot.svelte', 'CorpusHeadlines.svelte', 'CorpusRunsPanel.svelte',
+		'corpus-charts.ts', 'corpus-day-ages.ts', 'corpus-day-flow.ts', 'corpus-run-rows.ts',
+		'gardener-activity.ts', 'gardener-reports.ts', 'layout-gardener-attempts.ts', 'ledger-colours.ts', 'ledger-coverage.ts', 'ledger-deviations.ts', 'ledger-storage.ts', 'live-telemetry.ts', 'operation-reads.svelte.ts', 'pages-publication.ts', 'status-block-rules.ts', 'tabs.ts'
 	],
 	'src/lib/console/model': [
 		'rows.ts', 'call-ending.ts', 'faithfulness.ts', 'summary-length.ts',
@@ -111,7 +121,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/console/voices': [
 		'record.ts', 'feed-record.ts', 'source-health.ts', 'source-yield.ts', 'feeds-failed.ts', 'feed-failure-preview.ts',
 		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts', 'classification.ts', 'tabs.ts',
-		'article-mix.ts', 'article-mix.svelte.ts', 'slot-mix.ts', 'mix-view.svelte.ts', 'top-voices.ts', 'failing-feed-counts.ts', 'feed-health-mix.svelte.ts',
+		'article-mix.ts', 'article-mix.svelte.ts', 'slot-mix.ts', 'mix-view.svelte.ts', 'failing-feed-counts.ts', 'feed-health-mix.svelte.ts',
+		'publisher-articles.ts', 'publisher-breadth.ts', 'top-publishers.ts', 'PublisherBreadthPanel.svelte',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte', 'FeedDayGrid.svelte',
 		'RetiringPanel.svelte',
 		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte', 'MixPanel.svelte'
@@ -142,11 +153,12 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/payload': ['desks.ts', 'drawing.ts', 'lenses.ts', 'project.ts', 'types.ts'],
 	'src/lib/server': [
 		'chart-days.ts', 'canary-catalogue.ts', 'config.ts', 'ledger-disk.ts', 'ledger-rows.ts', 'model-work.ts', 'payload.ts',
-		'publication.ts', 'source-retiring.ts', 'summary-input-settings.ts', 'topic-tab.ts', 'window-day.ts'
+		'publication.ts', 'source-retiring.ts', 'summary-input-settings.ts', 'thinkle-pages.ts', 'topic-tab.ts', 'window-day.ts'
 	],
 	'src/lib/visual': ['bar.ts', 'width.ts'],
 	'src/routes': ['+error.svelte', '+layout.svelte', '+layout.ts', '+page.server.ts', '+page.svelte'],
 	'src/routes/archive': ['+page.server.ts', '+page.svelte'],
+	'src/routes/lab/thinkle': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console': [
 		'+layout.svelte', '+layout.ts', '+page.server.ts', '+page.svelte',
 		'RunHealthPanel.svelte', 'RunTimelinePanel.svelte'
@@ -167,6 +179,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/routes/console/model': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],
 	'src/routes/console/operations/[[tab]]': ['+page.ts', '+page.svelte'],
+	'src/routes/console/thinkle': ['+page.ts', '+page.svelte'],
 	'src/routes/console/voices': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/voices/classification': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/voices/ranking': ['+page.server.ts', '+page.svelte'],
@@ -183,7 +196,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'scripts/canary-day': [
 		'build-canary-tree.ts', 'compose-canary-items.ts', 'declare-canary-day.ts', 'declare-canary-items.ts',
 		'declare-canary-runs.ts', 'file-canary-state.ts', 'file-feed-health.ts', 'file-published-rows.ts',
-		'file-scores.ts', 'file-serving-rows.ts', 'file-staged-rows.ts', 'file-story-clusters.ts', 'file-topic-tree.ts',
+		'file-scores.ts', 'file-serving-rows.ts', 'file-staged-rows.ts', 'file-story-clusters.ts', 'file-thinkle-page.ts', 'file-topic-tree.ts',
 		'read-canary-settings.ts', 'run-canary-programs.ts', 'write-attack-day.ts', 'write-console-payloads.ts'
 	],
 	'scripts/tests': [

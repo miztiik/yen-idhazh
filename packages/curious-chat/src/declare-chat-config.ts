@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { LadderStep, ModelStrategy } from "./declare-chat-models";
 import { QUESTION_TYPES, type QuestionType } from "./declare-turn-trace";
 
-export const CHAT_CONFIG_VERSION = "2026-12-30";
+export const CHAT_CONFIG_VERSION = "2026-12-31";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
@@ -149,7 +149,36 @@ export const CHAT_CONFIG_CHANGELOG = [{
 }, {
   version: "2026-12-30",
   change: "Add prompts.reply_start: a model that writes no answer is asked again with the answer started.",
-  why: "A small model sometimes ends its turn without writing a word.",
+}, {
+  version: "2026-12-30",
+  change: "Add rerank.search_share and rerank.older_share: the places stories only a search admitted, and those "
+    + "from before the window, may take.",
+  why: "A search could fill the answer with stories the question itself scored far below, and older, longer "
+    + "background stories could crowd out newer ones.",
+}, {
+  version: "2026-12-30",
+  change: "Add prompts.part_words and prompts.parts_note: a question that asks more than one thing is told to answer "
+    + "each part.",
+  why: "A question such as \"why ... and who benefits\" was answered for its first part only.",
+}, {
+  version: "2026-12-30",
+  change: "A trace step set to open now folds to its line once the answer ends.",
+  why: "Open steps pushed the answer far down the page.",
+}, {
+  version: "2026-12-31",
+  change: "Add dangling_follow_up: a question ending on \"to\" or \"about\" with no object follows the previous "
+    + "answer; the who instruction says so when the stories do not name who.",
+  why: "A question cut off after \"to\" was searched as a new one, and \"who benefits\" named someone the stories "
+    + "never did.",
+}, {
+  version: "2026-12-31",
+  change: "Add browser.threads: the most processor threads a step on the processor uses, and how long a start on "
+    + "more than one may take.",
+  why: "An isolated page can rank, check and answer on more than one core.",
+}, {
+  version: "2026-12-31",
+  change: "Add browser.retry_next_model: a model that fails to load or answer hands the question to the next one.",
+  why: "Phones are offered every model, and one that cannot run a model needs no extra tap to get an answer.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -168,7 +197,8 @@ const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
 const Prompt = z.string().min(1);
 const StepTitles = z.array(z.string().min(1).max(40)).min(1);
 const TraceMode = z.enum(["open", "folded", "hidden"]).describe(
-  "open: always expanded; folded: previewed while it runs, then one line; hidden: only the line while it runs.");
+  "open: expanded while the answer is made, then one line; folded: previewed while it runs, then one line; "
+  + "hidden: only the line while it runs.");
 export type TraceMode = z.infer<typeof TraceMode>;
 
 export const BrowserChatSettingsSchema = z.strictObject({
@@ -203,6 +233,13 @@ export const BrowserChatSettingsSchema = z.strictObject({
     "Days back from today (UTC) searched for background when a question names no date."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   think: z.boolean().describe("Whether a model that can reason does so before it answers."),
+  threads: z.strictObject({
+    max: Positive.describe("The most processor threads ranking, checking and a processor answer use on an "
+      + "isolated page, never more than half the cores; 1 uses one."),
+    start_timeout_ms: Positive.describe("How long a start on more than one thread may take before one is used."),
+  }),
+  retry_next_model: z.boolean().describe(
+    "Whether a model that fails to load or answer hands the question to the next one, downloading it if needed."),
   step_words: z.strictObject({
     load: StepTitles, plan: StepTitles, search: StepTitles, rank: StepTitles, read: StepTitles, think: StepTitles,
     write: StepTitles, check: StepTitles, suggest: StepTitles,
@@ -234,6 +271,11 @@ export const BrowserChatSettingsSchema = z.strictObject({
   overview_words: Phrases.describe("Phrases that ask for the day's leading stories, whatever else is said."),
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),
   bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
+  dangling_follow_up: z.strictObject({
+    words: Words.describe("A question that ends on one of these, or before a dash or punctuation, names no object, "
+      + "so it points back to the previous answer."),
+    unless: Words.describe("Question words that already hold the object, as in \"what is it about?\"."),
+  }),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
   small_talk: z.array(z.strictObject({
     phrases: Phrases,
@@ -274,6 +316,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
       "Once one story answers the question, a story scoring this high against a search is read too."),
     search_discount: z.number().nonnegative().describe(
       "Taken from a search's logit before it ranks a story beside the question's own."),
+    search_share: Share.describe("The most places stories only a search admitted may take."),
+    older_share: Share.describe("The most places stories from before the window take while a newer story answers."),
   }),
   weak_reply: z.string().min(1).describe(
     "Said when no story reaches keep_logit, without asking the model."),
@@ -300,6 +344,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
       .describe("What an answer to each question type must cover."),
     overview_instruction: Prompt.describe("Follows an overview question."),
     closing: Prompt.describe("Ends every instruction."),
+    part_words: Words.describe("Words that open a part of a question, at its start or after punctuation, and or or."),
+    parts_note: Prompt.describe("Added when a question opens more than one part."),
     dispute_words: Phrases.describe("Phrases by which a story's sentence denies or doubts a claim."),
     dispute_note: Prompt.describe(
       "Added when a story read denies or doubts something about the question."),

@@ -54,7 +54,7 @@ export function summarizeJudgeReasons(
   const lines = [
     "# Judge reason measurement",
     "",
-    `Capture: ${completed ? "complete" : "PARTIAL - unstarted or interrupted calls remain"}. Explanations remain disabled.`,
+    `Capture: ${completed ? "complete" : "PARTIAL - unstarted or interrupted calls remain"}.`,
     "",
     "This measures configuration stability, not human accuracy or statistical equivalence.",
     "A valid short answer under pressure does not prove a native grammar cap.",
@@ -155,8 +155,8 @@ export function summarizeJudgeReasons(
     }
   }
   lines.push("", "## Reasons and pressure observations", "",
-    `Generation cap: ${cap} decoded characters; accepted notes are nonblank printable ASCII.`,
-    "The production reader checks charset after decoding; the schema does not enforce that charset.",
+    `Generation cap: ${cap} decoded characters; kept notes are cleaned to printable ASCII and cut at that cap.`,
+    "The production reader cleans a note after decoding; neither a long nor an odd note refuses its verdict.",
     "Pressure calls are diagnostic and excluded from production comparisons.", "", "```text");
   for (const row of readings.filter(row => row.variant === "new" || row.variant === "pressure")) {
     const reading = inspectReasonReading(row, cap);

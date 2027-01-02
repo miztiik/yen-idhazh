@@ -21,8 +21,10 @@ import {
 } from '../../../../packages/curious-chat/src/run-chat-turn';
 import { offersFollowUps, suggestQuestions } from '../../../../packages/curious-chat/src/suggest-questions';
 import type { Ranking } from '../../../../packages/curious-chat/src/summarise-ranking';
+import { watchHidden } from '../../../../packages/curious-chat/src/watch-hidden';
 import type { HeldChatJudges } from './hold-chat-judges.svelte';
 import { reasonOf, type ChatRecorder, type HeldModel } from './hold-chat-model.svelte';
+import { ModelRunError } from './model-run-error';
 
 export interface SourceStory {
 	date: string;
@@ -107,6 +109,8 @@ export class ShownTurn {
 	readonly id: number;
 	/** True when the question was suggested under the answer before it. */
 	readonly followUp: boolean;
+	/** True when the model itself failed, so another model may answer. */
+	modelFailed = false;
 
 	constructor(id: number, question: string, followUp = false) {
 		this.id = id;
@@ -187,11 +191,14 @@ export class Conversation {
 		this.writing = new AbortController();
 		const { signal } = this.writing;
 		const started = performance.now();
+		const hiddenFor = watchHidden(document);
 		try {
 			turn.waiting = true;
 			await this.finishing;
+			const queued = performance.now();
 			turn.waiting = false;
 			const judges = await helpers.prepare(signal);
+			const ready = performance.now();
 			if (signal.aborted) return false;
 			turn.checkable = judges !== null;
 			const settings = furthest
@@ -214,12 +221,20 @@ export class Conversation {
 			// The reader left while it was being written, so it is not remembered.
 			if (!this.turns.includes(turn)) return true;
 			this.show(turn, held, result);
+			if (turn.record.trace) {
+				turn.record.trace.queued_ms = Math.round(queued - started);
+				turn.record.trace.helpers_ms = Math.round(ready - queued);
+				turn.record.trace.hidden_ms = hiddenFor();
+			}
 			const further = result.kind === 'question' && (result.weak || turn.outcome === 'nothing_found')
 				&& canLookFurther(question, result.window, settings);
 			turn.widerDays = further ? settings.max_window_days : null;
 			turn.record.total_ms = Math.round(performance.now() - started);
 			turn.stopped = signal.aborted;
-			this.previous = rememberTurn(question, result, this.previous);
+			// A question stopped before its answer is not one a follow-up points back to.
+			if (result.trace.outcome !== 'stopped') {
+				this.previous = rememberTurn(question, result, this.previous, this.settings);
+			}
 			turn.phase = 'done';
 			this.record('curious-chat.answer.completed', $state.snapshot(turn.record));
 			// Checked, then suggested, after the answer is shown, so the reader never waits; chat states no news.
@@ -230,9 +245,12 @@ export class Conversation {
 		} catch (error) {
 			turn.record.error = reasonOf(error);
 			turn.record.model = held.model;
+			turn.modelFailed = error instanceof ModelRunError;
 			turn.phase = 'failed';
 			this.record('curious-chat.answer.failed', $state.snapshot(turn.record));
 		} finally {
+			// Stops watching the page on every way out; a second call changes nothing.
+			hiddenFor();
 			turn.settle();
 			this.busy = false;
 		}
@@ -299,11 +317,17 @@ export class Conversation {
 		if (signal.aborted || !offersFollowUps(result, this.settings)) return;
 		turn.suggesting = true;
 		try {
+			// Without a verifier, or when the check failed, there are no verdicts to build on.
+			const sentences = turn.record.trace?.sentences ?? [];
 			const stage = await suggestQuestions(
-				{ question: turn.record.question, result, charsMax: budget.story_chars },
+				{
+					question: turn.record.question, result,
+					checks: judges && sentences.length > 0 ? sentences : null, charsMax: budget.story_chars
+				},
 				{ model: held.worker, judges, signal },
 				this.settings
 			);
+			if (!stage) return;
 			turn.followUps = stage.questions;
 			if (turn.record.trace) turn.record.trace.follow_ups = stage;
 			this.record('curious-chat.questions.suggested', stage);
@@ -333,7 +357,9 @@ export class Conversation {
 						turn.checking = false;
 						turn.end('check');
 						// Without a verifier every claim reads unconfirmed, which is no check to show.
-						if (judges) turn.checks = sentences;
+						if (!judges) return;
+						turn.checks = sentences;
+						if (turn.record.trace) turn.record.trace.check_ms = Math.round(performance.now() - started);
 					}
 				}
 			);

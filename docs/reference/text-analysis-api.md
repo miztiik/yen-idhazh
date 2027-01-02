@@ -217,7 +217,7 @@ outputs.
 
 ## Read compatibility
 
-Current schemas advance independently of the fixed HTTP date and package
+Current schemas advance independently of the fixed route version and package
 release. Changed feature-bearing declarations and live health use
 `2026-12-28`; unchanged raw evidence, result envelopes and service-event
 definitions retain their original schema metadata.

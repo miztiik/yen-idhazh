@@ -97,7 +97,7 @@ afterEach(async () => {
 
 test("imports only the observed inventory and caller-named state inputs", async () => {
   const repository = await createRepository();
-  const stateScope = "state/day-metrics/2026/12/19";
+  const stateScope = "state/traces/2026/12/19";
   await writeNamed(repository, "frontend/public/publication.json", inventoryFor(["visible.json"], "not-an-input.json"));
   await writeNamed(repository, "frontend/public/visible.json", "published version\n");
   await writeNamed(repository, "frontend/public/unlisted.json", "older unlisted version\n");
@@ -130,7 +130,7 @@ test("imports only the observed inventory and caller-named state inputs", async 
     .toBe("checkout unlisted version\n");
   expect(await readFile(join(repository, "state", "not-an-input.json"), "utf8"))
     .toBe("checkout inventory-only state\n");
-  expect(await readFile(join(repository, "state", "day-metrics", "2026", "12", "19", "day.json"), "utf8"))
+  expect(await readFile(join(repository, "state", "traces", "2026", "12", "19", "day.json"), "utf8"))
     .toBe("published state\n");
   expect(await readFile(join(repository, ".git", "index"))).toEqual(indexBefore);
   expect(git(repository, "rev-parse", "HEAD")).toBe(checkoutHead);
@@ -142,7 +142,7 @@ const IMPORTED_STATE_REF = "refs/worktree/publication-input-state";
 
 test("uses its prior imported-state baseline on repeat and deletes stale named state", async () => {
   const repository = await createRepository();
-  const stateScope = "state/day-metrics/2026/12/19";
+  const stateScope = "state/traces/2026/12/19";
   await writeNamed(repository, "frontend/public/publication.json", inventoryFor(["visible.json"]));
   await writeNamed(repository, "frontend/public/visible.json", "edition B\n");
   await writeNamed(repository, `${stateScope}/keep.json`, "state B\n");
@@ -219,7 +219,7 @@ test("rejects foreign staged or local bytes before writing any named input", asy
 test("does not import any files when a named blob is unavailable", async () => {
   const repository = await createRepository();
   const publicFile = "frontend/public/visible.json";
-  const stateFile = "state/day-metrics/2026/12/19.json";
+  const stateFile = "state/traces/2026/12/19.json";
   await writeNamed(repository, "frontend/public/publication.json", inventoryFor(["visible.json"]));
   await writeNamed(repository, publicFile, "checkout edition\n");
   await writeNamed(repository, stateFile, "checkout measurement\n");

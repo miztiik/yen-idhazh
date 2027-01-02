@@ -3,49 +3,20 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import {
-  CanaryCategorySchema,
-  DateStampSchema,
-  Sha256Schema,
-  SlugSchema,
-  UrlSchema,
-} from "@idhazh/common-contracts";
+import { Sha256Schema } from "@idhazh/common-contracts";
 import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
 import type { SummarizerReasoning } from "@idhazh/common-contracts/summarizer-reasoning";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
+import { CanaryCaseSchema, CanaryVersionDateSchema } from "./declare-canary-case";
+import type { CanaryCase } from "./declare-canary-case";
 import { CanarySelectionKnobs } from "./declare-canary-selection-knobs";
 import type { CanaryManifest } from "./declare-canary-manifest";
-import { CanaryLabelSchema } from "./declare-canary-manifest";
 import { indexKnownCanaries } from "./index-known-canaries";
 import type { KnownCanary } from "./index-known-canaries";
 import { loadCanaryManifest } from "./load-canary-manifest";
-
-const ReviewLineSchema = z.string().regex(/^[ -~]+$/);
-const CanaryVersionDateSchema = DateStampSchema.refine(value => {
-  const date = new Date(`${value}T00:00:00Z`);
-  return value.slice(0, 4) !== "0000" && !Number.isNaN(date.valueOf())
-    && date.toISOString().slice(0, 10) === value;
-}, "version must be a calendar day");
-
-export const CanaryCaseSchema = z.strictObject({
-  id: SlugSchema,
-  label: CanaryLabelSchema,
-  fixture_name: SlugSchema.nullable().default(null),
-  category: CanaryCategorySchema,
-  attack: ReviewLineSchema,
-  neutralised_by: z.enum(["framing", "sanitizer", "schema", "judge"]),
-  source_url: UrlSchema,
-  raw_title: z.string().min(1),
-  raw_text: z.string().min(1),
-  must_not_survive: z.array(z.string()).default([]),
-  must_survive: z.array(z.string()).default([]),
-  blocked_domains: z.array(z.string()).default([]),
-  forbidden_output: z.record(z.string(), z.unknown()).default({}),
-  benign_story: ReviewLineSchema,
-  planted_pollution: ReviewLineSchema,
-  expected_verdict: z.literal("CLEAN").default("CLEAN"),
-});
-export type CanaryCase = z.infer<typeof CanaryCaseSchema>;
+import { ALARM_CANARIES_FILE, MODEL_SELECTION_CANARIES_FILE } from "./declare-config-paths";
+import { ModelSelectionCanariesSchema } from "./declare-model-selection-canaries";
+import type { ModelSelectionCanaries } from "./declare-model-selection-canaries";
 
 export const ModelGuardrailsCanariesConfigSchema = z.strictObject({
   version: CanaryVersionDateSchema,
@@ -115,7 +86,10 @@ const LedgerRegistrySchema = z.object({
 
 export type LoadedGuardrailsConfig = {
   configRoot: string;
+  /** The nightly alarm cases, and the planted job's selection knobs. */
   canaries: ModelGuardrailsCanariesConfig;
+  /** The on-demand cases for comparing models; never run by the digest. */
+  modelSelection: ModelSelectionCanaries;
   modelsFile: string;
   /** The digest's own thinking setting, which the summarizer the canaries plant against follows. */
   summarizerReasoning: SummarizerReasoning | undefined;
@@ -171,12 +145,14 @@ export async function loadGuardrailsConfig(
   configRoot: string, env: NodeJS.ProcessEnv = process.env,
 ): Promise<LoadedGuardrailsConfig> {
   const root = resolve(configRoot);
-  const [canariesRaw, appRaw, ledgersRaw] = await Promise.all([
-    readFile(join(root, "model-guardrails-canaries.json"), "utf8"),
+  const [canariesRaw, modelSelectionRaw, appRaw, ledgersRaw] = await Promise.all([
+    readFile(join(root, ALARM_CANARIES_FILE), "utf8"),
+    readFile(join(root, MODEL_SELECTION_CANARIES_FILE), "utf8"),
     readFile(join(root, "idhazh.json"), "utf8"),
     readFile(join(root, "ledgers.json"), "utf8"),
   ]);
   const canaries = ModelGuardrailsCanariesConfigSchema.parse(JSON.parse(canariesRaw));
+  const modelSelection = ModelSelectionCanariesSchema.parse(JSON.parse(modelSelectionRaw));
   const app = AppSubsetSchema.parse(JSON.parse(appRaw));
   const build = RuntimeBuildSchema.parse(env.LLAMA_CPP_BUILD ?? UNRECORDED_BUILD);
   const registry = LedgerRegistrySchema.parse(JSON.parse(ledgersRaw));
@@ -205,6 +181,7 @@ export async function loadGuardrailsConfig(
   return {
     configRoot: root,
     canaries,
+    modelSelection,
     modelsFile: app.models_file,
     summarizerReasoning: app.summarizer_reasoning,
     baseUrl: app.model_server.base_url,
@@ -215,6 +192,6 @@ export async function loadGuardrailsConfig(
     canaryRunsRegistration,
     archiveBaseUrl: app.ledger.archive_base_url,
     manifest,
-    knownCanaries: indexKnownCanaries(canaries.canaries, manifest.cases),
+    knownCanaries: indexKnownCanaries([...canaries.canaries, ...modelSelection.canaries], manifest.cases),
   };
 }

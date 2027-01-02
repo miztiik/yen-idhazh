@@ -3,8 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import {
-  CanaryMatrixInputSchema, CanaryMatrixResultSchema, CanaryMatrixSettingsSchema, MATRIX_FILE, MatrixCasesSchema,
-  readingOrderFor, type MatrixCase, type MatrixInput, type MatrixResult, type MatrixSettings,
+  CanaryMatrixInputSchema, CanaryMatrixResultSchema, CanaryMatrixSettingsSchema, MATRIX_FILE, MATRIX_VERSION,
+  MatrixCasesSchema, readingOrderFor, type MatrixCase, type MatrixInput, type MatrixResult, type MatrixSettings,
 } from "./declare-canary-matrix";
 import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
 import { SimilarityJudgeSchema } from "./declare-similarity-settings";
@@ -26,10 +26,11 @@ export function readTrialPrompt(source: string, maxChars: number) {
   if (parts.length !== 2 || !parts.every(part => part.trim()) || !parts[0]!.includes("{max_chars}")) {
     throw new Error("The trial prompt needs its system text with {max_chars}, then one [reask] line");
   }
-  return { system: parts[0]!.trim().replaceAll("{max_chars}", String(maxChars)), reask: parts[1]!.trim() };
+  const [system, reask] = parts.map(part => part.trim().replaceAll("{max_chars}", String(maxChars)));
+  return { system: system!, reask: reask! };
 }
 
-/** `casesText` is the near-line cases file; without one, only the named proof cases are asked. */
+/** `casesText` is the picked pairs' file; without one, only the named proof cases are asked. */
 export async function readMatrixInput(input: {
   configRoot: string; gitSha: string; casesText: string | null;
   readDay: (date: string) => Promise<PublishedDay | null>;
@@ -57,19 +58,20 @@ export async function readMatrixInput(input: {
   } else {
     const selected = MatrixCasesSchema.parse(JSON.parse(casesText));
     const { min_score, max_score, pairs: limit } = settings.near_line;
-    if (selected.min_score !== min_score || selected.max_score !== max_score || selected.pairs.length > limit) {
+    if (selected.selection === "near_line"
+      && (selected.min_score !== min_score || selected.max_score !== max_score || selected.pairs.length > limit)) {
       throw new Error("The cases file was selected under other near-line settings");
     }
     const recipeFile = ClusterPointer.parse(JSON.parse(clusterText)).recipe_file.slice("config/".length);
     const { window_hours } = Window.parse(JSON.parse(await readText(configRoot, recipeFile)));
     const sides = await findPublishedSides(selected.pairs, window_hours, readDay);
     cases = [...known, ...selected.pairs.map(pair => ({
-      id: pair.pair_key, cohort: "near_line" as const, expected: null, basis: null,
+      id: pair.pair_key, cohort: selected.selection, expected: null, basis: null,
       reading_order: readingOrderFor(pair.pair_key), ...sides.get(pair.pair_key)!, pair,
     }))];
   }
   return CanaryMatrixInputSchema.parse({
-    version: settings.version, settings, git_sha: gitSha, canary_sha256: shaText(canaryText),
+    version: MATRIX_VERSION, settings, git_sha: gitSha, canary_sha256: shaText(canaryText),
     cases_sha256: casesText === null ? null : shaText(casesText),
     judge: SimilarityJudgeSchema.parse(JSON.parse(judgeText)),
     prompt: readTrialPrompt(await readText(configRoot, settings.prompt_file), settings.reason_max_chars),
@@ -94,11 +96,14 @@ export function matrixSchedule(input: MatrixInput, slice: number): MatrixCase[] 
 export function admitMatrixResult(input: MatrixInput, raw: unknown): MatrixResult {
   const result = CanaryMatrixResultSchema.parse(raw);
   const model = selectMatrixModel(input, result.model);
+  const served = "onnx" in result
+    ? "onnx_build" in model && result.onnx.build === model.onnx_build
+    : "models_file" in model && result.model_observation.models_file === model.models_file && result.runtime.sha256 !== null;
   const slots = matrixSchedule(input, result.slice).map(one => [one.id, one.cohort, one.reading_order]);
   if (result.input_sha256 !== matrixInputDigest(input) || result.git_sha !== input.git_sha
     || result.slices !== input.slices || result.host.shard !== result.slice
     || !result.host.run_id.endsWith(`-${result.run_id}`)
-    || model.models_file !== result.model_observation.models_file || result.runtime.sha256 === null
+    || !served
     || !isDeepStrictEqual(result.reasoning, input.settings.reasoning)
     || result.reason_max_chars !== input.settings.reason_max_chars
     || !isDeepStrictEqual(result.slots.map(slot => [slot.case_id, slot.cohort, slot.reading_order]), slots)) {

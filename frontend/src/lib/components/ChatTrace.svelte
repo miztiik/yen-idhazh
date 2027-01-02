@@ -28,6 +28,9 @@
 	const words = $derived(settings.step_words);
 	const seconds = $derived(settings.step_word_seconds);
 	const answering = $derived(turn.phase === 'answering');
+	// An open step stays open while the answer is made, then folds to its line.
+	type StepSetting = Exclude<keyof BrowserChatSettings['trace'], 'passed_over' | 'lines'>;
+	const modeOf = (step: StepSetting) => (!answering && trace[step] === 'open' ? 'folded' : trace[step]);
 	let now = $state(performance.now());
 	$effect(() => {
 		// The check runs after the answer is done, and its time counts too.
@@ -135,7 +138,7 @@
 			tone={1}
 			time={took('plan')}
 			live={live('plan')}
-			mode={trace.intent}
+			mode={modeOf('intent')}
 			lines={trace.lines}
 			version={(planning.reasoning?.length ?? 0) + planning.reply.length}
 		>
@@ -143,7 +146,7 @@
 			{#if planning.reply}<p class="written">{planning.reply}</p>{/if}
 		</ChatStep>
 	{:else if live('plan')}
-		<ChatStep words={words.plan} {seconds} time={took('plan')} live mode={trace.intent} />
+		<ChatStep words={words.plan} {seconds} time={took('plan')} live mode={modeOf('intent')} />
 	{/if}
 
 	{#if turn.spans.search && turn.record.kind !== 'chat'}
@@ -155,7 +158,7 @@
 			tone={3}
 			time={took('search')}
 			live={live('search')}
-			mode={trace.search}
+			mode={modeOf('search')}
 		>
 			{#if turn.plan?.searched.length}
 				<p class="note">Searched for:</p>
@@ -167,14 +170,15 @@
 	{/if}
 
 	{#snippet row(story: RankedStory)}
-		<li>{story.title} <span class="note">{story.source_name} &middot; {dayMonth(story.date)} &middot; {placed(story)}</span></li>
+		<li>{story.title} <span class="note place">{story.source_name} &middot; {dayMonth(story.date)} &middot; {placed(story)}</span></li>
 	{/snippet}
 	{#if turn.ranking?.read.length}
-		<ChatStep label={ranked} icon="shape-ranked" tone={7} time={took('rank')} mode={trace.rank}>
-			<p class="note">{turn.outcome === 'declined' ? 'The closest stories:' : 'Read:'}</p>
-			<ul>
+		<ChatStep label={ranked} icon="shape-ranked" tone={7} time={took('rank')} mode={modeOf('rank')}>
+			<p class="note">{turn.outcome === 'declined' ? 'The closest stories:' : 'Read, in the order picked:'}</p>
+			<!-- Each number is the story's place in what the model was given; the sources and checks use it too. -->
+			<ol>
 				{#each turn.ranking.read as story (`${story.date}/${story.item_id}`)}{@render row(story)}{/each}
-			</ul>
+			</ol>
 			{#if turn.ranking.passed.length > 0}
 				<p class="note">Close, but left out:</p>
 				<ul>
@@ -187,7 +191,7 @@
 			{#if turn.ranking.reranked}<p class="note">Picked for relevance and variety.</p>{/if}
 		</ChatStep>
 	{:else if live('rank') && turn.plan}
-		<ChatStep words={words.rank} {seconds} time={took('rank')} live mode={trace.rank} />
+		<ChatStep words={words.rank} {seconds} time={took('rank')} live mode={modeOf('rank')} />
 	{/if}
 
 	{#if turn.sent}
@@ -199,7 +203,7 @@
 			tone={6}
 			time={live('read') ? took('read') : null}
 			live={live('read')}
-			mode={trace.prompt}
+			mode={modeOf('prompt')}
 			lines={trace.lines}
 			version={turn.sent.length}
 		>
@@ -219,7 +223,7 @@
 			tone={5}
 			time={live('think') ? took('think') : null}
 			live={live('think')}
-			mode={trace.thinking}
+			mode={modeOf('thinking')}
 			lines={trace.lines}
 			version={thought.length}
 		>
@@ -241,7 +245,7 @@
 				tone={0}
 				time={took('write')}
 				live={live('write')}
-				mode={live('write') ? 'hidden' : trace.raw_reply}
+				mode={live('write') ? 'hidden' : modeOf('raw_reply')}
 				lines={trace.lines}
 				version={raw.length}
 			>
@@ -252,7 +256,8 @@
 	{/if}
 
 	{#if turn.checking || turn.checks}
-		<ChatChecks sentences={turn.checks} checking={turn.checking} {listed} time={took('check')} {settings} />
+		<ChatChecks sentences={turn.checks} checking={turn.checking} {listed} time={took('check')} mode={modeOf('checks')}
+			{settings} />
 	{:else if pendingCheck}
 		<ChatStep label="Then a check of each claim" icon="shield" tone={2} mode="folded" />
 	{/if}
@@ -310,8 +315,17 @@
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 	}
-	ul {
-		padding-inline-start: var(--space-4);
+	ul,
+	ol {
+		padding-inline-start: var(--space-5);
 		list-style: disc;
+	}
+	ol {
+		list-style: decimal;
+		font-variant-numeric: tabular-nums;
+	}
+	/* Where each listed story is from and where the search had it, on a line under its title. */
+	.place {
+		display: block;
 	}
 </style>

@@ -8,6 +8,10 @@ const newer = (held: string | null, next: string | null): string | null => (
   next !== null && (held === null || next > held) ? next : held
 );
 
+const sumWhenAllKnown = (values: readonly (number | null)[]): number | null => values.reduce<number | null>(
+  (total, value) => (total === null || value === null ? null : total + value), 0,
+);
+
 // Each mark keeps the newest any root reached, and each list names every member once, in the order the roots met it.
 function mergePeriods(held: PeriodsTaken, next: PeriodsTaken): PeriodsTaken {
   return {
@@ -29,8 +33,9 @@ function mergePeriods(held: PeriodsTaken, next: PeriodsTaken): PeriodsTaken {
 
 /**
  * The window starts where the first root's did, and the ceiling, the reason it stopped and its fault are the last
- * root's, which is the one that ended the wake. Counts add up, and each list of paths names a path once. A record has
- * periods only when the first root has them, and then every later root that has them joins in.
+ * root's, which is the one that ended the wake. Counts add up, and each list of paths names a path once; `pages_read`
+ * and `stored_bytes` are null when any root's is. A record has periods only when the first root has them, and then
+ * every later root that has them joins in.
  */
 export function mergeRootPasses(passes: readonly Pass[]): Pass {
   const first = passes[0];
@@ -48,11 +53,10 @@ export function mergeRootPasses(passes: readonly Pass[]): Pass {
     appended: once(passes.flatMap(pass => pass.appended)),
     handled_through: passes.reduce<string | null>((held, pass) => pass.handled_through ?? held, null),
     recovered: passes.flatMap(pass => pass.recovered),
-    pages_read: passes.reduce<number | null>(
-      (total, pass) => (total === null || pass.pages_read === null ? null : total + pass.pages_read), 0,
-    ),
+    pages_read: sumWhenAllKnown(passes.map(pass => pass.pages_read)),
     periods: first.periods === null ? null : passes.slice(1).reduce(
       (held, pass) => (pass.periods === null ? held : mergePeriods(held, pass.periods)), first.periods,
     ),
+    stored_bytes: sumWhenAllKnown(passes.map(pass => pass.stored_bytes)),
   };
 }

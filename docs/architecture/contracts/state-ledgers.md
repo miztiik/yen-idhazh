@@ -1,13 +1,12 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2027-01-01
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
 Three neighbours own the rest of the question. [schemas.md](schemas.md) owns the shape of a row and the rule that decides a grain. [../../concepts/partitions.md](../../concepts/partitions.md) owns what counts as a day file and a month name. [ledger-registry.md](ledger-registry.md) owns which ledgers exist, where each one sits, and the check that stops the build when the code and `config/ledgers.json` disagree. This page is the per-ledger answer: this ledger, this grain, this reason.
 
-Every raw ledger here is append-only; `state/day-metrics/` instead rewrites a
-day's record when that day is corrected. Planner health records run/work-day
+Every raw ledger here is append-only. Planner health records run/work-day
 facts, not rotating snapshots. Item health keeps the original per-item rows
 through each lossless compaction period.
 
@@ -43,6 +42,7 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Did the cross-family council judge grade each canary run CLEAN, DERAILED, HIJACKED, SKIPPED, or REFUSED, and did self-checks pass? | raw and compact | Data Explorer window and judge lookback |
 | `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, each lead's 0-to-1 score with its five parts and newsroom counts, attribution and digest provenance; rows scored before the 0-to-1 score hold the earlier parts instead; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/top-stories/selection-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | One per-run Top stories funnel, multi-outlet recall, closed refusal, overflow and cap-tax boundary summary per assemble run, including zero-lead and legacy-fallback runs; no article prose | raw and compact | Data Explorer window and assemble run replay |
+| `state/raw/thinkle-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one daily Thinkle run screen, read and write about, how was it judged, and what did it cost? One row per run holding the items the pick read; never the words it wrote | raw and compact | the console window and `repeat_days` |
 | `state/raw/topic-metrics/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one Track topics run measure about its topics, events and story clusters, or a council night measure about its tree judging? One row per metric of [`config/topic-metrics.json`](../track-topics.md#the-topic-metrics) | raw and compact | the report's `trend_days`, the console's Topics tab window and the Data Explorer window |
 | `state/raw/topic-tree-cases/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which [topic-tree questions](../topic-tree-judging.md) did a run draw, with what chance, and for which window? One row per case, planted cases included | raw and compact | the judge's `tree_cases.lookback_days` and the topic run's `judged.lookback_days` |
 | `state/raw/topic-tree-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How did the judge answer each case both ways round? One row per case a council run answered | raw and compact | the same two lookbacks |
@@ -66,9 +66,9 @@ private `git_sha`; the normal file envelope retains writer revision provenance.
 of the matching verified candidate can claim applied counts.
 
 An assessed empty batch is `no_eligible_articles`; confirmed missing input is
-`no_input`; eligible input adding nothing is `unchanged`. An exhausted monthly
-allowance is `monthly_limit_reached`, while an allowance with no remaining
-opening residents is `no_older_articles`. An obsolete candidate is
+`no_input`; eligible input adding nothing is `unchanged`. Historical
+`monthly_limit_reached` and `no_older_articles` describe the retired monthly
+allowance; rolling receipts leave those monthly fields null. An obsolete candidate is
 `corpus_changed`. A failed collection may record `failed` alongside a valid
 digest. No terminal evidence or no landed receipt means no public observation,
 not an invented failure.
@@ -82,7 +82,9 @@ counts or monthly replacement policy. See
 Counts and bytes remain null unless verified; known counts balance as
 `rows_after = rows_before + new_rows - evicted_rows`. Truncation counts eligible
 bodies, not extraction failures. Month progress belongs to the unchanged or
-landed snapshot's own month, never a relabelled current month.
+landed snapshot's own month, never a relabelled current month. The five age
+cells give the held articles' days since admission, and are empty on older rows
+and when the corpus was not read.
 
 The five planner ledgers are declared, read, written and file-validated by
 TypeScript. Python has no planner row or stage model. The Gardener's compaction
@@ -135,7 +137,7 @@ projection.
 
 ## The gardener
 
-`state/raw/gardener/` is the first ledger born under the two roots the ledger door files into. Each gardener shard writes one file a wake through `persistLedger` in `packages/ledger-file-writer`, holding one `CollectionPruneRow` per task it ran - a dry run included - and lands it itself ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md)). A row names the task, the run, the attempt, the job and the shard that wrote it, what the pass saw and took, why it stopped, the task's own wall clock, the instant the shard finished working, and `downloaded_bytes`, what the shard downloaded for its tasks to read, which is empty on a row a hand run wrote because a hand run downloads nothing. The `cone_bytes` column is retired: new rows leave it empty, because no shard weighs the folders its tasks own, and older rows keep their reading. A row of `workflow-artifacts`, or of the removed `workflow-runs` task, also carries `handled_through`, the newest UTC day its walk has handled every member through; every other task's row leaves it empty. A row of a pass that stopped for a fault names it in `fault`, one closed word, and `recovered` lists every fault a pass recorded instead of stopping, one note a period or member; both are empty on a row written before 2026-10-07. The 2026-10-09 contract adds `manual-action` as a failed fault for the eight named compaction refusals; older rows read unchanged, `raised` stays the word for defects and unclassified failures, and the existing deferred faults stay green ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-record)).
+`state/raw/gardener/` is the first ledger born under the two roots the ledger door files into. Each gardener shard writes one file a wake through `persistLedger` in `packages/ledger-file-writer`, holding one `CollectionPruneRow` per task it ran - a dry run included - and lands it itself ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md)). A row names the task, the run, the attempt, the job and the shard that wrote it, what the pass saw and took, why it stopped, the task's own wall clock, the instant the shard finished working, and `downloaded_bytes`, what the shard downloaded for its tasks to read, which is empty on a row a hand run wrote because a hand run downloads nothing. The `cone_bytes` column is retired: new rows leave it empty, because no shard weighs the folders its tasks own, and older rows keep their reading. A compaction's row also carries `stored_bytes`, the size of the data files its ledger's compact indexes name, and a `traces` or `digest-fragments` row the size of the days its window keeps ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-record) says when it is empty). A row of `workflow-artifacts`, or of the removed `workflow-runs` task, also carries `handled_through`, the newest UTC day its walk has handled every member through; every other task's row leaves it empty. A row of a pass that stopped for a fault names it in `fault`, one closed word, and `recovered` lists every fault a pass recorded instead of stopping, one note a period or member; both are empty on a row written before 2026-10-07. The 2026-10-09 contract adds `manual-action` as a failed fault for the eight named compaction refusals; older rows read unchanged, `raised` stays the word for defects and unclassified failures, and the existing deferred faults stay green ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-record)).
 
 One task reads it: `workflow-artifacts` reads its own rows of the last `mark_lookback_days` UTC days, by named day, to find where its last walk stopped ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-collection-tasks)). It files at the `raw-and-compact` grain; what `prefix` means for that grain, and which builders refuse it, is [ledger-registry.md](ledger-registry.md#a-ledger-under-the-two-roots).
 

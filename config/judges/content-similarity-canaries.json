@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-28",
+  "version": "2027-01-02",
   "pairs": [
     {
       "id": "yes-jk-avalanche-toll-20261227",
@@ -78,14 +78,14 @@
       }
     },
     {
-      "id": "synthetic-unclear-unnamed-protest-20261227",
-      "kind": "unclear",
-      "expected": "UNCLEAR",
-      "date": "2026-12-27",
+      "id": "synthetic-no-unnamed-protest-20270102",
+      "kind": "different",
+      "expected": "NO",
+      "date": "2027-01-02",
       "origin": "synthetic",
       "labelled_by": "agent",
       "failure_mode": "Unnamed Place For A Common Event",
-      "basis": "Left is our published summary article-mewn6jdh8v3d9xnb. The right side names no place, group or number, and protests that turn violent are common.",
+      "basis": "Left is our published summary article-mewn6jdh8v3d9xnb. The right side names no place, group or number, and protests that turn violent are common, so nothing ties it to the left.",
       "left": {
         "summary": "The Chhattisgarh Police arrested 21 people from eight districts after thousands of Adivasi protesters stormed the Raipur Assembly during its Winter Session on December 15, *The Times of India* reported. The demonstrators broke security barricades and boundary walls, damaged windows, doors, furniture and flower pots, occupied legislators' seats and shouted slogans near the speaker's chair; Chief Minister Vishnu Deo Sai, the speaker, ministers and MLAs had been evacuated beforehand.\n\nPolice registered four cases with charges including endangering India's sovereignty, attempt to murder and dacoity, carrying a maximum punishment of life imprisonment. Twenty-five sections were added under the Bharatiya Nyaya Sanhita, Bharatiya Nagarik Suraksha Sanhita, the Arms Act and the Prevention of Damage to Public Property Act.\n\nThe police said six arrested people allegedly assaulted Assembly marshals, that none were linked to the Maoists, and that artificial intelligence was used from videos of the premises to identify those involved. The arrests followed a protest for a 15-point charter demanding restoration of 32% reservations for Scheduled Tribes."
       },
@@ -94,14 +94,14 @@
       }
     },
     {
-      "id": "synthetic-unclear-unnamed-rate-rise-20261227",
-      "kind": "unclear",
-      "expected": "UNCLEAR",
-      "date": "2026-12-27",
+      "id": "synthetic-no-unnamed-rate-rise-20270102",
+      "kind": "different",
+      "expected": "NO",
+      "date": "2027-01-02",
       "origin": "synthetic",
       "labelled_by": "agent",
       "failure_mode": "Unnamed Central Bank For A Recurring Decision",
-      "basis": "Left is our published summary article-f8yhg3fzqhsnpq84. The right side names no bank, date or level; quarter-point rises citing inflation are common.",
+      "basis": "Left is our published summary article-f8yhg3fzqhsnpq84. The right side names no bank, date or level; quarter-point rises citing inflation are common, so nothing ties it to the left.",
       "left": {
         "summary": "The European Central Bank raised its three key interest rates by 25 basis points on Thursday, marking the third hike of 2026. The deposit facility rate rose to 2.75% from 2.50%, with the main refinancing and marginal lending rates set at 2.90% and 3.15%. ECB officials attributed the move to an energy shock stemming from a war with Iran, which pushed eurozone inflation far above its 2% target.\n\nEurostat reported that headline inflation slowed to 3.7% in November from 4.0%, though it remained nearly double the bank's goal and had climbed year on year from 2.1%. Energy prices rose 17.9% annually as the main driver, while core inflation eased to 2.4% and services inflation fell to 3.1%. ECB projections revised upward see inflation averaging 3.1% this year and next, with growth forecast at 1.1%.\n\nThe decision caps a difficult period marked by an energy shock, a weak euro trading around $1.076, roughly 11% below its late-January peak, and leadership changes as Lagarde steps down in February for Pablo Hernandez de Cos."
       },
@@ -110,14 +110,14 @@
       }
     },
     {
-      "id": "synthetic-unclear-unnamed-layoffs-20261227",
-      "kind": "unclear",
-      "expected": "UNCLEAR",
-      "date": "2026-12-27",
+      "id": "synthetic-no-unnamed-layoffs-20270102",
+      "kind": "different",
+      "expected": "NO",
+      "date": "2027-01-02",
       "origin": "synthetic",
       "labelled_by": "agent",
       "failure_mode": "Unnamed Company For A Common Event",
-      "basis": "The right side names no company, figure or date; many technology firms announce cuts like this.",
+      "basis": "The right side names no company, figure or date; many technology firms announce cuts like this, so nothing ties it to the left.",
       "left": {
         "summary": "Lumenix said on Tuesday it would lay off about 1,200 employees, roughly 8 percent of its staff, to fund its push into artificial intelligence products. The data-software company said the cuts would fall mainly on sales, marketing and support teams and would be largely complete by the end of March.\n\nChief executive Dana Ortiz told staff in a memo that customers now expect automated tools in every product and that the company had to move faster. Lumenix will take a charge of about 90 million dollars for severance and office closures, and it plans to hire several hundred engineers for its AI group over the next year. Shares rose 4 percent in after-hours trading. Analysts said the move brought costs closer to those of larger rivals, though some questioned whether revenue from new products would arrive quickly enough. Affected workers will receive at least sixteen weeks of pay and extended health coverage."
       },
@@ -126,14 +126,14 @@
       }
     },
     {
-      "id": "synthetic-unclear-several-grass-fires-20261227",
-      "kind": "unclear",
-      "expected": "UNCLEAR",
-      "date": "2026-12-27",
+      "id": "synthetic-no-several-grass-fires-20270102",
+      "kind": "different",
+      "expected": "NO",
+      "date": "2027-01-02",
       "origin": "synthetic",
       "labelled_by": "agent",
       "failure_mode": "One Of Several Events That Day",
-      "basis": "The right side says there were several fires that day and names none of them.",
+      "basis": "The right side says there were several fires that day and names none of them, so nothing ties it to the left.",
       "left": {
         "summary": "A grass fire near the village of Elm Ridge burned about 80 hectares on Tuesday before fire crews stopped its advance toward a line of farmhouses. The blaze started shortly after noon beside a rural road and was pushed east by gusts that reached 70 kilometres an hour.\n\nFire officials said twelve engines and two water-dropping helicopters were sent to the area, and about thirty residents were asked to leave their homes for several hours. One shed and a stretch of fencing were destroyed, but no houses were lost and nobody was hurt. Investigators are looking at whether a downed power line or farm machinery sparked the fire. The county has been under a high fire-danger warning for more than a week after an unusually dry autumn, and officials urged people to avoid burning garden waste and to keep vehicles off dry grass while windy conditions persist."
       },

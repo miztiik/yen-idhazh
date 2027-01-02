@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "New solar (PV) capacity added",
+    "y": "Capacity"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-h77qdr1nb2530rfk",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "2,935 MW in first 10 months of 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "About 1.9 GW in 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-17-25","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "mw","value": "2935"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "convert","inputs": ["quantity-759-765"],"source_unit": "gw","unit": "mw","unit_table_version": "2026-09-09","value": "1900","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "1.9 GW","text": null,"time": null,"unit": "mw","value": "1900"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Greece (first 10 months)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Greece (full year)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Greece's New PV Capacity, 2025\u20132026",
+  "type": "bar",
+  "version": "2026-11-25"
+}

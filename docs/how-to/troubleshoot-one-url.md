@@ -1,6 +1,6 @@
 # Troubleshoot a Pipeline Item
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-31
 
 Use CI records to inspect an item that the pipeline already processed; the
 project does not support local model inference or arbitrary-URL runs.
@@ -57,7 +57,7 @@ code to focus review of the run's workflow logs and captured artifact:
 | Summary `summary_too_short` | The normalized digest summary was below its configured character minimum. Read the actual and required lengths in the item-health detail. |
 | Summary `length_out_of_range` | Historical. The reply failed the former size-band rules. |
 | Summary `copied_source` | The reply repeated too much text from the article. |
-| Summary `leaked_address` | The reply contained an address; the item uses its source headline instead. |
+| Summary `leaked_address` | The reply contained a URL, email address or phone number; the item uses its source headline instead. |
 
 ## See also
 

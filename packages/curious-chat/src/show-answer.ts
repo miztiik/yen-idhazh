@@ -11,6 +11,8 @@ const HEADING = /^[ \t]*#{1,6}[ \t]+/gmu;
 // A heading with nothing after it heads nothing, so it is not shown; while streaming it waits for its words.
 const TRAILING_HEADING = /\n+### [^\n]*$/u;
 const RULE = /^[^\S\n]*(?:[-*_][^\S\n]*){3,}$/gmu;
+// The prompt names its fence "UNTRUSTED", and a small model then calls the stories that: "the UNTRUSTED source".
+const FENCE_AS_SOURCE = /\b([Tt]h(?:e|is)) UNTRUSTED[A-Z_0-9]*\b(?!\s+markers?\b)(?: sources?\b)?(?: text\b)?/gu;
 // A small model can copy our instructions back; a sentence naming the prompt's markers is one of them.
 const ECHO = /[^.!?\n]*UNTRUSTED[^.!?\n]*[.!?]?/gu;
 // A small model often opens by talking about answering, as in "Okay, here's my response:". An
@@ -19,7 +21,7 @@ const OPENER = /^\s*(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]\s
 const OPENING = /^\s*(?:(?:(?:okay|ok|sure|certainly|alright|great|absolutely)[,!]|let['\u2019]s\b|here(?:['\u2019]s| is| are)\b)[^.:\n]*|(?:based on|according to|the (?:provided |given )?(?:text|stories))\b[^.:,\n]*)$/iu;
 // Words that point at the text the model was given, which the reader never sees: at the start of a
 // line or a sentence, after any citations.
-const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|(?:text|stories|news|information|articles|sources) (?:provided|given)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories)(?: (?:explicitly|clearly|collectively|together|all|overall))? (?:states?|says?|reports?|indicates?|shows?|confirms?|suggests?) that\s+)(\p{L}?)/gimu;
+const FROM_GIVEN = /(^[^\S\n]*|(?<=[.!?][^\S\n]))((?:\[\d+\][^\S\n]*)*)(?:(?:based on|according to) (?:the (?:(?:provided|given) (?:text|stories|news|information|articles|sources)|(?:text|stories|news|information|articles|sources) (?:provided|given)|text|stories))[,:]\s*|the (?:provided |given )?(?:text|stories|story)(?: (?:also|explicitly|clearly|collectively|together|all|overall))? (?:states?|says?|reports?|indicates?|shows?|confirms?|suggests?) that\s+)(\p{L}?)/gimu;
 // The same text as the subject of a sentence reads as the news coverage it is.
 const GIVEN_SUBJECT = /\b(the|this) (?:(?:provided|given) )?text(?= (?:also |explicitly )?(?:states|says|reports|indicates|shows|confirms|suggests|notes|focuses|details|mentions|describes|discusses|highlights|covers|provides|explains|does not|doesn['\u2019]t)\b)/giu;
 // "The provided stories" are just the stories to a reader, and "the provided text" the coverage.
@@ -35,9 +37,12 @@ const SENTENCE_END = /[.!?]["'\u201d)*]*$/u;
 // "due to tariffs, [1]." reads as "due to tariffs [1]."
 const COMMA_BEFORE_MARK = /,[^\S\n]*(?=(?:\[\d+\])+[.!?])/gu;
 
+const nameCoverage = (text: string) => text.replace(FENCE_AS_SOURCE,
+  (_, word: string) => (word.startsWith("T") ? "The coverage" : "the coverage"));
+
 /** A model's reasoning can name the prompt's markers, which mean nothing to a reader. */
 export const showReasoning = (reasoning: string) =>
-  reasoning.replace(/(?:<<<)?(?:BEGIN_|END_)?UNTRUSTED_SOURCE_TEXT(?:>>>)?/gu, "stories");
+  nameCoverage(reasoning).replace(/(?:<<<)?(?:BEGIN_|END_)?UNTRUSTED_SOURCE_TEXT(?:>>>)?/gu, "stories");
 
 /** A line that cites before each sentence cites after it instead, which is how the page reads citations. */
 function citeAfter(line: string): string {
@@ -122,7 +127,7 @@ const boldLabels = (text: string, words: number) => text.split("\n").map(line =>
 export function showAnswer(
   written: string, stories: number, { complete = true, question = "", bold }: ShowOptions = {},
 ): string {
-  const arrived = (complete ? written : holdBack(written)).replace(ECHO, "").replace(RULE, "");
+  const arrived = nameCoverage(complete ? written : holdBack(written)).replace(ECHO, "").replace(RULE, "");
   const answer = readEmphasis(withoutOpener(arrived, complete).replace(LINK, "$1").replace(HEADING, "### "))
     .replace(/^### .*$/gmu, withoutEmphasis);
   const plain = (question ? withoutEcho(answer, question, complete) : answer).replace(STORY_CREDIT, "")

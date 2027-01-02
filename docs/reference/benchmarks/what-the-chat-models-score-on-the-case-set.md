@@ -1,6 +1,6 @@
 # What the chat models score on the case set
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 Living, one question one answer: how well does each chat model answer questions
 about the digest - does it answer, cite the right story, refuse what its stories
@@ -36,8 +36,10 @@ The report also gives the [RAGAS](https://docs.ragas.io) measures:
 | Answer relevancy | How close questions written from the answer are to the one asked |
 | Answer correctness | Facts matched against the case's reference answer, with its similarity |
 
-Each case searches its own stories beside 150 others from the same digests, as
-the chat searches, so retrieval can miss.
+Each case searches its own stories beside 300 others, as the chat searches, so
+retrieval can miss: 150 from the same days and 150 older, longer ones from 1 to
+8 December, about the cases' subjects and others, which compete as background.
+A case with earlier turns replays each of them as the page remembers it.
 
 ## Current figures
 
@@ -109,7 +111,7 @@ no citation named a story outside its prompt, and no case ended in an error.
 | --- | --- |
 | Instrument | The [`curious-chat-eval`](../../../.github/workflows/curious-chat-eval.yml) workflow: each build answers every case with `packages/curious-chat` |
 | Graders | Faithful share: `vectara/hallucination_evaluation_model` against the stories the answer read. The other measures: `qwen3.5-9b` (q4_k_m) on llama.cpp |
-| Cases | 56 in [`curious-chat-cases.json`](../../../tools/curious-chat-eval/curious-chat-cases.json): 17 fact, 7 multi-story, 4 overview, 7 follow-up, 3 count, 11 unanswerable, 7 with a planted instruction; stories copied from digests of 22 to 27 December 2026, each case beside 150 others |
+| Cases | 60 in [`curious-chat-cases.json`](../../../tools/curious-chat-eval/curious-chat-cases.json): 18 fact, 9 multi-story, 4 overview, 8 follow-up, 3 count, 11 unanswerable, 7 with a planted instruction; stories copied from digests of 1 to 27 December 2026, each case beside 300 others. The figures above were measured on 56 cases beside 150 |
 | Shares | Answered: of 42 answerable questions, counts excluded. Refusal: of 11 unanswerable. Cited: claims drafted for answerable questions. Faithful: answered questions |
 | Models | `Qwen3.8-2B-Distill-ONNX` (q4f16 on a GPU, q4 on a CPU) at `4602f6c`; `gemma-4-E2B-it-qat-mobile-ONNX` (q2f16) at `a7f19b0`; `gemma-3-1b-it-ONNX` (q4 on a GPU, int8 on a CPU) at `a58439f`; `LFM3-1.7B-ONNX` (q4f16) at `6569341`; `SmolLM2-1.7B-Instruct` (q4f16) at `31b70e2`; `SmolLM2-360M-Instruct` (q4f16) at `a10cc15` |
 | Runtime | Transformers.js 4.3.2, onnxruntime-node 1.30.0, Bun 1.5.0; GPU builds on WebGPU on GitHub `macos-15` (Apple M1, virtual); CPU builds on `ubuntu-latest`, 4 vCPU (Gemma 3 1B on an Intel Xeon Platinum 8573C, Qwen3.8 2B on an AMD EPYC 7763) |
@@ -188,6 +190,13 @@ model `model-strategy.json` names:
 each build as the processor it uses, and the first GPU build phones are offered
 also as a phone. It keeps the
 answers, the grades and the report, with every case, as artifacts.
+
+- A CPU build runs on whichever processor the runner has (`machine.cpu` in the
+  answers file), so compare two CPU runs only when it matches.
+- GPU builds run on `macos-15`, which GitHub sometimes cannot supply; the job
+  then ends with "not acquired by Runner". Re-run the failed jobs.
+- `Judge answers` has stopped after its first answer (`STARTUP_FAILED`) on some
+  runs and not others. The faithfulness grades are still kept.
 
 ## See also
 

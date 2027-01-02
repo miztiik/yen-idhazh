@@ -202,10 +202,10 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           imported=(
-            packages/{common-contracts,curious-chat,data-delivery,ledger-file-writer}
+            packages/{common-contracts,curious-chat,data-delivery,ledger-file-writer,serve-model-completions}
             services/{cluster-stories,content-similarity-judge,data-delivery,digest-publisher,digest-worker}
             services/{feed-ingest-plan,gardener,harvest-corpus,host-fingerprints,host-probes,live-telemetry}
-            services/{llama-serving,model-guardrails,pages-publication,persist-state,serve-litert,serve-pipeline-apis}
+            services/{llama-serving,model-guardrails,pages-publication,persist-state,serve-litert,serve-onnx,serve-pipeline-apis}
             services/{store-graph,store-vectors,summary-generator,synthesize-speech,task-performance,text-encoder,top-stories,track-topics}
             tools/{article-illustrator,council-caller,narrate-digest,small-model-tests,summary-eval}
             tools/{summary-generator-caller,text-analysis-caller,check-config}
@@ -223,6 +223,9 @@ jobs:
           ONNXRUNTIME_NODE_INSTALL: skip
         run: |
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+          # The shared model server parts have no tests of their own; serve-litert's and serve-onnx's tests run them.
+          bun install --frozen-lockfile --cwd packages/serve-model-completions
+          bun run --cwd packages/serve-model-completions check
           other_services=(
             services/content-similarity-judge
             services/data-delivery
@@ -233,10 +236,12 @@ jobs:
             services/pages-publication
             services/persist-state
             services/serve-litert
+            services/serve-onnx
             services/store-graph
             services/store-vectors
             services/summary-generator
             services/synthesize-speech
+            services/thinkle
             services/top-stories
             services/harvest-corpus
             services/label-items
@@ -538,7 +543,7 @@ jobs:
           publication_runtime_ready: 'true'
 
       - name: Install
-        run: |
+        run: &site_install |
           npm ci
           npm ci --prefix ../tools/check-publication
           bun install --frozen-lockfile --cwd ../services/serve-pipeline-apis
@@ -553,7 +558,7 @@ jobs:
         if: needs.scope.outputs.logic == 'true'
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
-        run: |
+        run: &canary_packages |
           bun install --frozen-lockfile --cwd ../services/text-encoder
           bun install --frozen-lockfile --cwd ../backend/visuals
           bun install --frozen-lockfile --cwd ../backend/digest-publication
@@ -584,3 +589,59 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:browser -- --project=reader --no-deps tests/reading-page.spec.ts tests/hot-topic-pill.spec.ts
+
+  # Not on pushes: publishing waits for every push run on main, so a flaky browser test would hold the site back.
+  browser:
+    needs: scope
+    if: needs.scope.outputs.code == 'true' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    # A passing run takes about 7 minutes; the rest is room for tests that time out to report.
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: *without_story_dataset
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: ./.github/actions/publication-runtime
+
+      - uses: ./.github/actions/machine-apis
+        with:
+          publication_runtime_ready: 'true'
+
+      - name: Install
+        run: *site_install
+
+      - uses: ./.github/actions/prepare-duckdb
+
+      - name: Install the packages the canary build runs
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: *canary_packages
+
+      - name: Build the canary site
+        run: npm run build:canary
+
+      - name: Run every browser test
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser -- --forbid-only
+
+      - name: Keep failure traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-traces
+          path: frontend/test-results/browser
+          retention-days: 3
+          if-no-files-found: ignore

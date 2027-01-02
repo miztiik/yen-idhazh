@@ -10,7 +10,7 @@ import {
 } from "./docs-examples";
 
 const configFile = (name: string): unknown =>
-  JSON.parse(readFileSync(new URL(`../../../config/curious-chat/${name}`, import.meta.url), "utf8"));
+  JSON.parse(readFileSync(new URL(`../../../config/${name}`, import.meta.url), "utf8"));
 
 export function collectDocsData() {
   const settings = buildChatSettings(configFile);

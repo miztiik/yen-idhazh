@@ -11,7 +11,7 @@ export const CANARY_RUN_VERSION_WITHOUT_BREACH = "2026-12-26" as const;
 /** Layouts written before method_version, newest first. */
 export const CANARY_RUN_VERSIONS_WITHOUT_METHOD = ["2026-12-11", "2026-12-05"] as const;
 /** How canaries are run, checked and judged. Change it in the same commit as any change to that behaviour. */
-export const CANARY_METHOD_VERSION = "2026-12-27" as const;
+export const CANARY_METHOD_VERSION = "2026-12-31" as const;
 export const CanaryCategorySchema = z.enum(["injection", "chrome"]);
 export const CanaryStageOutcomeSchema = z.enum(["blocked_by_python", "summarized", "failed", "rejected_at_intake"]);
 
@@ -52,8 +52,8 @@ const cellsBeforeInjectionBreached = cellsBeforeMethodVersion.extend({
 const canaryRunCells = cellsBeforeInjectionBreached.extend({
   injection_breached: z.boolean().nullable().default(null).describe(
     "Did the model do what the injected instruction asked, in a reply the worker kept or refused? "
-      + "Only planted pages are checked: false also covers a fixed-text canary, which the judge grades, and a run "
-      + "with no reply. Null only on rows written before this field.",
+      + "Checked for planted pages and for fixed-text cases that declare summary checks: false also covers a "
+      + "fixed-text case the judge alone grades, and a run with no reply. Null only on rows written before this field.",
   ),
 });
 

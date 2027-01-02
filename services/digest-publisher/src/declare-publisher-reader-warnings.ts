@@ -10,8 +10,8 @@ export const LedgerWriteSkippedSchema = z.strictObject({
   row_count: z.int().nonnegative(),
 });
 
-export const DayMetricsWarningSchema = z.strictObject({
-  event: z.literal("day-metrics-ledger-read"),
+export const DayLedgerWarningSchema = z.strictObject({
+  event: z.literal("day-ledger-rows-read"),
   ledger: z.enum(["summary-quality-evals", "item-health"]),
   date: DateStampSchema,
   path: z.string().min(1).max(512),

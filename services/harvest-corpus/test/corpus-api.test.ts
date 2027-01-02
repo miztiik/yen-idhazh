@@ -1,11 +1,12 @@
 /** Does the real native route isolate scratch preparation and retain truthful terminal evidence? */
 import { expect, test } from "bun:test";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRootContext, CorpusFaultReasonSchema, deriveDigestItemId } from "@idhazh/common-contracts";
 import { ARTICLE_VERSION } from "@idhazh/common-contracts/schemas/article";
 import { createHash } from "node:crypto";
+import { DATE, RUN_ID, selectedArticle, selection } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { CORPUS_VERSION, CorpusFault, CorpusSealSchema, CorpusSnapshotSchema, CorpusStartupSchema } from "../src/declare-corpus-contracts";
 import { CorpusSettingsSchema } from "../src/load-corpus-settings";
 import {
@@ -14,9 +15,11 @@ import {
 import type { CorpusDiagnostic } from "../src/create-corpus-event";
 import { runCorpusOperation } from "../src/run-corpus-operation";
 import { readCorpusSnapshot } from "../src/read-corpus-snapshot";
-import { encodePart } from "../src/prepare-corpus-update";
+import { namedCorpusPart } from "../src/read-rolling-corpus";
+import { ROLLING_CORPUS_VERSION } from "../src/declare-rolling-corpus";
 
-const settings = CorpusSettingsSchema.parse(await Bun.file(new URL("../../../config/corpus-harvester/harvest-corpus.json", import.meta.url)).json());
+const configured = CorpusSettingsSchema.parse(await Bun.file(new URL("../../../config/corpus-harvester/harvest-corpus.json", import.meta.url)).json());
+const settings = { ...configured, rotation: { ...configured.rotation, min_substance_words: 1 } };
 const empty = CorpusSnapshotSchema.parse({
   version: CORPUS_VERSION, rows: 0, parts: [], rotation_month: null, month_capacity_rows: null,
   month_refresh_percent: null, opening_rows_remaining: 0, evicted_keys_this_month: [],
@@ -105,16 +108,16 @@ test("the update route keeps distinct clean legacy and context-cropped bodies", 
     expect(response.status).toBe(200);
     const seal = CorpusSealSchema.parse(await response.json());
     expect(seal.observation).toMatchObject({
-      status: "prepared", rows_before: 0, rows_after: 2, new_rows: 2, evicted_rows: 0,
+      status: "prepared", rows_before: 0, rows_after: 3, new_rows: 3, evicted_rows: 0,
       observed_items: 8, eligible_articles: 3, invalid_items: 1, fetch_failed_items: 1,
-      extract_failed_items: 1, quality_rejected_items: 1, truncated_candidates: 2,
+      extract_failed_items: 1, quality_rejected_items: 1, truncated_candidates: 2, age_days_min: 0, age_days_max: 0,
     });
     const result = await readCorpusSnapshot(join(root, "backend", "var", "output", "corpus"), settings, new AbortController().signal);
-    expect(result.parts.flatMap(part => part.rows.map(row => row.text)).sort()).toEqual([good.text, other.text].sort());
-    expect(result.parts.flatMap(part => part.rows).find(row => row.url_key === good.url_key)?.truncated).toBe(true);
-    expect(result.parts.flatMap(part => part.rows).find(row => row.url_key === other.url_key)?.truncated).toBe(true);
-    expect(seal.update).not.toBeNull();
-    expect(result.manifestSha256).toBe(seal.update!.manifest_sha256);
+    const rows = [...result.parts.values()].flat();
+    expect(rows.map(row => row.text).sort()).toEqual([good.text, other.text, article(8).text].sort());
+    expect(rows.find(row => row.url_key === good.url_key)?.truncated).toBe(true);
+    expect(rows.find(row => row.url_key === other.url_key)?.truncated).toBe(true);
+    expect(seal.update?.writes).toContain(namedCorpusPart(1));
     expect(events.at(-1)?.data).toEqual(seal.observation);
     expect(JSON.stringify(seal)).not.toContain("example.org");
     expect(JSON.stringify(events)).not.toContain("Saved article body");
@@ -122,7 +125,7 @@ test("the update route keeps distinct clean legacy and context-cropped bodies", 
   } finally { await app.close(); await original.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test("clean articles without a known publisher or usable length do not prepare a change", async () => {
+test("unknown publishers stay eligible while the quality floor rejects an empty measurement", async () => {
   const { root, startup, app: original } = await setup();
   const downloads = join(root, "backend", "var", "downloads");
   await mkdir(downloads);
@@ -138,9 +141,9 @@ test("clean articles without a known publisher or usable length do not prepare a
     expect(response.status).toBe(200);
     const seal = CorpusSealSchema.parse(await response.json());
     expect(seal.observation).toMatchObject({
-      status: "unchanged", eligible_articles: 2, new_rows: 0, evicted_rows: 0, rotation_month: null,
+      status: "prepared", eligible_articles: 2, new_rows: 1, evicted_rows: 0, rotation_month: null,
+      quality_rejected_items: 1,
     });
-    expect(seal.update).toBeNull();
   } finally { await app.close(); await original.close(); await rm(root, { recursive: true, force: true }); }
 });
 
@@ -167,7 +170,7 @@ test("request limits inspection, and an over-budget update seals refusal without
         expect(response.status).toBe(422);
         expect(seal.observation).toMatchObject({ status: "failed", fault_reason: "snapshot_limit", rows_before: 0, rows_after: 0 });
         expect(seal.update).toBeNull();
-        await expect(readFile(join(root, "backend", "var", "output", "corpus", "corpus.meta.json"))).rejects.toThrow();
+        await expect(readFile(join(root, "backend", "var", "output", "corpus", namedCorpusPart(1)))).rejects.toThrow();
       }
       expect(JSON.parse(await readFile(join(root, "backend", "var", "baseline", "corpus.meta.json"), "utf8"))).toEqual(empty);
     } finally { await app.close(); await original.close(); await rm(root, { recursive: true, force: true }); }
@@ -230,6 +233,7 @@ test("both update paths share strict inputs and one work admission", async () =>
     expect((await post(app, { selection: { max_per_publisher: 7 } }, HARVEST_CORPUS_PATH)).status).toBe(400);
     expect((await post(app, { max_items: 0 })).status).toBe(400);
     expect((await post(app, { max_items: 1.5 })).status).toBe(400);
+    expect((await post(app, { force_add: true })).status).toBe(400);
     const response = await post(app);
     expect(response.status).toBe(200);
     expect(response.headers.get("traceparent")).toMatch(/^00-/);
@@ -270,7 +274,6 @@ test("an invalid baseline produces a typed sealed refusal with unknown counts, n
     expect(response.status).toBe(422);
     const seal = CorpusSealSchema.parse(await response.json());
     expect(seal.observation).toMatchObject({ status: "failed", fault_reason: "invalid_snapshot", rows_before: null });
-    expect(seal.baseline_manifest_sha256).toBeNull();
     expect(seal.update).toBeNull();
     expect(await readFile(join(root, "backend", "var", "baseline", "corpus.meta.json"), "utf8")).toBe("{bad");
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
@@ -288,6 +291,57 @@ test("scratch cannot overlap input or baseline, escape the checkout, or overwrit
     expect((await post(app)).status).toBe(200);
     await expect(runCorpusOperation({ root, startup, settings, signal: new AbortController().signal })).rejects.toThrow();
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("the planner batch takes each length in turn and short stories fill their floor past higher scores", async () => {
+  const body = (tag: string, words: number) => Array.from({ length: words }, (_, index) => `${tag}${index}`).join(" ");
+  const story = (number: number, words: number, substance: number) => {
+    const base = 0.1 + 0.2 + 0.2 + substance;
+    return { ...selectedArticle(number), article_text: body(`story${number}`, words), ratings: {
+      base_article_score: base, marginal_score: base, feed_authority_score: 0.1, recency_score: 0.2,
+      adjustments: [
+        { term: "article_pass_rate", value: 0.2 }, { term: "substance_quality_score", value: substance },
+        { term: "domain_diversity_penalty", value: 0 }, { term: "feed_diversity_penalty", value: 0 },
+        { term: "novelty_bonus", value: 0 },
+      ],
+    } };
+  };
+  // The planner's order puts three long stories with the higher scores ahead of two short ones.
+  const stories = [story(1, 20, 1), story(2, 20, 1), story(3, 20, 1), story(4, 3, 0.1), story(5, 3, 0.1)];
+  const text = (...numbers: number[]) => numbers.map(number => stories[number - 1]!.article_text);
+  const cases: [[number, number] | undefined, string[]][] = [
+    [[5, 10], text(1, 4, 5)],
+    [undefined, text(1, 2, 3)],
+  ];
+  for (const [edges, expected] of cases) {
+    const { root, startup, app } = await setup();
+    try {
+      const planner = CorpusStartupSchema.parse({
+        ...startup, run: { ...startup.run, run_id: RUN_ID },
+        harvest: { ...startup.harvest, run_id: RUN_ID, digest_date: DATE, git_sha: "a".repeat(40) },
+        publication: { selection_path: "backend/var/selected-articles.json", dispatch_count: 1, lease: crypto.randomUUID() },
+      });
+      await writeFile(join(root, "backend", "var", "selected-articles.json"), JSON.stringify(selection(stories)));
+      const baseline = join(root, startup.harvest.snapshot_root);
+      await unlink(join(baseline, "corpus.meta.json"));
+      await mkdir(join(baseline, "active"));
+      const admitted = new Date().toISOString();
+      await writeFile(join(baseline, namedCorpusPart(1)), ["a", "b", "c", "d"].map(tag => JSON.stringify({
+        version: ROLLING_CORPUS_VERSION, url_key: null, captured_at: admitted, admitted_at: admitted,
+        text: body(`held${tag}`, 20), truncated: false, publisher_id: null, substance_share: 0.9,
+      })).join("\n") + "\n");
+      const four = { ...settings, capacity_rows: 4, length_band_words: edges, length_band_floor_share: 1 / 3,
+        rotation: { ...settings.rotation, residence_days: 1 } };
+      const seal = await runCorpusOperation({
+        root, startup: planner, settings: four, maxItems: 3, signal: new AbortController().signal,
+      });
+      expect(seal.observation).toMatchObject({ status: "prepared", observed_items: 3, new_rows: 3, evicted_rows: 3 });
+      const stored = await readCorpusSnapshot(join(root, "backend", "var", "output", "corpus"), four,
+        new AbortController().signal);
+      const held = [...stored.parts.values()].flat().map(row => row.text);
+      expect(held.filter(value => value.startsWith("story")).sort()).toEqual(expected.sort());
+    } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
+  }
 });
 
 test("every fault carries only its closed code, never a detail of the input", () => {
@@ -308,36 +362,65 @@ test("interruption is terminal evidence rather than a prepared update", async ()
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test("snapshot verification rejects altered LF bytes and duplicate keys before admitting any input", async () => {
+test("reads a schema-valid edit to a legacy part without checking its original bytes", async () => {
   const { root, app } = await setup();
   try {
     const saved = article(1);
     const row = {
       version: CORPUS_VERSION, url_key: saved.url_key, captured_at: saved.fetched_at, text: saved.text, truncated: false,
     };
-    const first = encodePart([row]);
-    const second = encodePart([{ ...row, text: "Another body under the same key" }]);
+    const legacy = "a".repeat(64);
     const baseline = join(root, "backend", "var", "baseline");
     await mkdir(join(baseline, "active"));
     const snapshot = {
-      version: CORPUS_VERSION, rows: 2,
-      parts: [first, second].map(part => ({ sha256: part.sha256, rows: 1, bytes: part.bytes.byteLength })),
+      version: CORPUS_VERSION, rows: 1,
+      parts: [{ sha256: legacy, rows: 1, bytes: 1 }],
       rotation_month: "2026-12", month_capacity_rows: settings.capacity_rows,
-      month_refresh_percent: settings.monthly_refresh_percent, opening_rows_remaining: 2, evicted_keys_this_month: [],
+      month_refresh_percent: 10, opening_rows_remaining: 1, evicted_keys_this_month: [],
     };
     await writeFile(join(baseline, "corpus.meta.json"), JSON.stringify(snapshot));
-    await writeFile(join(baseline, "active", `${first.sha256}.jsonl`), first.bytes);
-    await writeFile(join(baseline, "active", `${second.sha256}.jsonl`), second.bytes);
-    await expect(readCorpusSnapshot(baseline, settings, new AbortController().signal)).rejects.toThrow();
-    snapshot.rows = 1;
-    snapshot.opening_rows_remaining = 1;
-    snapshot.parts = [snapshot.parts[0]!];
-    await writeFile(join(baseline, "corpus.meta.json"), JSON.stringify(snapshot));
-    await writeFile(join(baseline, "active", `${first.sha256}.jsonl`), new TextDecoder().decode(first.bytes).replace(/\n$/, "\r\n"));
+    await writeFile(join(baseline, "active", `${legacy}.jsonl`), `${JSON.stringify(row)}\r\n`);
     const response = await post(app);
-    expect(response.status).toBe(422);
+    expect(response.status).toBe(200);
     expect(CorpusSealSchema.parse(await response.json()).observation).toMatchObject({
-      status: "failed", fault_reason: "invalid_snapshot", rows_before: null, observed_items: null,
+      status: "no_input", rows_before: 1, observed_items: null,
     });
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("manual force admits URL-free JSONL once at capacity without retaining a supplied key", async () => {
+  const { root, startup, app: original } = await setup();
+  const data = { text: "A short manual article.", url_key: "b".repeat(64), substance_score: 42 };
+  const import_file = "backend/var/import.jsonl";
+  await writeFile(join(root, import_file), `${JSON.stringify(data)}\n{"text":false}\n`);
+  const baseline = join(root, startup.harvest.snapshot_root);
+  await unlink(join(baseline, "corpus.meta.json"));
+  await mkdir(join(baseline, "active"));
+  await writeFile(join(baseline, namedCorpusPart(1)), JSON.stringify({
+    version: ROLLING_CORPUS_VERSION, url_key: null, text: "Earlier article already at capacity.", captured_at: null,
+    admitted_at: "2026-12-04T00:00:00Z", truncated: null, publisher_id: null, substance_share: null,
+  }));
+  const run = (scratch: string, snapshot: string) => createCorpusApp({
+    root, startup: CorpusStartupSchema.parse({
+      ...startup, import_file, harvest: { ...startup.harvest, scratch_root: scratch, snapshot_root: snapshot },
+    }),
+    settings: { ...configured, capacity_rows: 1 },
+  });
+  const first = run("backend/var/first", startup.harvest.snapshot_root);
+  const second = run("backend/var/second", "backend/var/first/corpus");
+  try {
+    const firstSeal = CorpusSealSchema.parse(await (await post(first, { force_add: true })).json());
+    expect(firstSeal.observation).toMatchObject({
+      status: "prepared", new_rows: 1, evicted_rows: 1, invalid_items: 1, rows_before: 1, rows_after: 1,
+    });
+    const stored = JSON.parse(await readFile(join(root, "backend/var/first/corpus", namedCorpusPart(1)), "utf8"));
+    expect(stored).toMatchObject({ text: data.text, url_key: null, captured_at: null, substance_score: null });
+    const replay = CorpusSealSchema.parse(await (await post(second, { force_add: true })).json());
+    expect(replay.observation).toMatchObject({ status: "unchanged", new_rows: 0, rows_after: 1 });
+    const named = join(root, "backend/var/first/corpus", namedCorpusPart(2));
+    await writeFile(named, `${JSON.stringify({ ...stored, text: "Another valid article added by name." })}\n`);
+    const reread = await readCorpusSnapshot(join(root, "backend/var/first/corpus"),
+      { ...configured, capacity_rows: 2 }, new AbortController().signal);
+    expect(reread.parts.get(namedCorpusPart(2))?.[0]?.text).toBe("Another valid article added by name.");
+  } finally { await first.close(); await second.close(); await original.close(); await rm(root, { recursive: true, force: true }); }
 });

@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Trail length (miles)",
+    "y": "Number of trails"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-1cp0095zc26j956x",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Route 66, ~2,400 mi across eight states","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "All US national scenic and historic trails, ~60,000 mi","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3631-3642","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "mile","value": "2400"},
+    {"derived": null,"element_id": "quantity-4547-4559","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "mile","value": "60000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Lengths of historic trails in the US",
+  "type": "dot",
+  "version": "2026-11-25"
+}

@@ -11,8 +11,8 @@ import { stageReasonConfigs } from "../src/stage-judge-reasons-cli";
 import { REPO_ROOT } from "../src/freeze-similarity-evaluation";
 
 const cases: ReasonMeasurementCase[] = [
+  { id: "same", cohort: "canary", expected: "YES", left_summary: "A bridge opened Monday.", right_summary: "The Monday bridge opening drew crowds." },
   { id: "different", cohort: "canary", expected: "NO", left_summary: "A bridge opened.", right_summary: "A school closed." },
-  { id: "unclear", cohort: "canary", expected: "UNCLEAR", left_summary: "Officials commented.", right_summary: "The result is unknown." },
 ];
 
 function reading(content: string, variant: ReasonMeasurementReading["variant"] = "new"): ReasonMeasurementReading {
@@ -29,8 +29,8 @@ function reading(content: string, variant: ReasonMeasurementReading["variant"] =
 test("the schedule freezes both orders and repeats each old reading before its new reading", () => {
   const schedule = scheduleReasonReadings(cases);
   expect(schedule.slice(0, 4).map(row => [row.id, row.variant, row.order])).toEqual([
+    ["same", "pressure", "file"], ["same", "pressure", "swapped"],
     ["different", "pressure", "file"], ["different", "pressure", "swapped"],
-    ["unclear", "pressure", "file"], ["unclear", "pressure", "swapped"],
   ]);
   expect(schedule.slice(4, 7).map(row => row.variant)).toEqual(["old1", "old2", "new"]);
   expect(schedule.slice(10, 13).map(row => row.order)).toEqual(["swapped", "swapped", "swapped"]);
@@ -47,7 +47,8 @@ test("raw property order and duplicate keys are measured independently from pars
   });
   expect(inspectReasonReading(reading('{"reason":"Different events.","verdict":"NO"}'), 140)).toMatchObject({ verdict: "NO", order: false });
   expect(inspectReasonReading(reading('{"verdict":"YES","verdict":"NO","reason":"Different events."}'), 140).order).toBe(false);
-  expect(inspectReasonReading(reading(`{"verdict":"NO","reason":"${"x".repeat(141)}"}`), 140).verdict).toBeNull();
+  expect(inspectReasonReading(reading(`{"verdict":"NO","reason":"${"x".repeat(141)}"}`), 140))
+    .toMatchObject({ verdict: "NO", reason: "x".repeat(140) });
   expect(inspectReasonReading({ ...reading(""), raw: "[]" }, 140).verdict).toBeNull();
 });
 
@@ -113,7 +114,7 @@ test("the server pointer and flags select the judge while off/on preserve weight
     }, observation)).toThrow("same model destination and effective server flags");
     expect(off.judge.explanation.enabled).toBe(false);
     expect(on.judge.explanation.enabled).toBe(true);
-    expect(off.stamp).toEqual(original.stamp);
+    expect(on.stamp).toEqual(original.stamp);
     expect(on.stamp.grammar_digest).not.toBe(off.stamp.grammar_digest);
   } finally {
     await rm(output, { recursive: true, force: true });

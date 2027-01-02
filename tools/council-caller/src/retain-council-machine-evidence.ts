@@ -8,7 +8,7 @@ import {
 import type { StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { verifyPrivateRawFile, writeAtomically } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerRowContract, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
-import { councilDestination, measureBytes, readCouncilFile } from "@idhazh/model-guardrails/prepared-files";
+import { councilDestination, measureBytes, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { readCouncilJson } from "./load-council-cell";
 
 const RegistrySchema = z.object({ families: z.array(z.object({

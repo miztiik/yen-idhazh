@@ -1,5 +1,5 @@
 /** How does one question become an answer the reader reads as it is written: route, retrieve, rank, write? */
-import { buildChatMessages, fitAnswerPrompt } from "./build-answer-prompt";
+import { buildChatMessages, fitAnswerPrompt, summaryOf } from "./build-answer-prompt";
 import type { QuestionKind } from "./classify-question";
 import { citeSentences } from "./cite-sentences";
 import type { HeadlineCount, StoryRef } from "./count-headline-matches";
@@ -109,9 +109,11 @@ export async function runChatTurn(
   const stage_ms: TurnTrace["stage_ms"] = {};
   async function timed<T>(stage: Stage, work: () => Promise<T>): Promise<T> {
     const started = performance.now();
-    const done = await work();
-    stage_ms[stage] = Math.round(performance.now() - started);
-    return done;
+    try {
+      return await work();
+    } finally {
+      stage_ms[stage] = Math.round(performance.now() - started);
+    }
   }
 
   const { plan, query, chat, type, searches } = await timed("query", () => routeQuestion(request, model, settings, {
@@ -119,9 +121,12 @@ export async function runChatTurn(
     ...(onWriting ? { onText: (reply: string, reasoning: string | null) => onWriting("query", reply, reasoning) } : {}),
   }));
   if (query) onStage?.({ stage: "query", query });
+  let retrieval: TurnTrace["retrieval"] = null;
   const trace = (over: Partial<TurnTrace> & Pick<TurnTrace, "outcome">): TurnTrace => ({
-    query, candidates: [], evidence: [], sentences: [], left_out: 0, stage_ms, metrics: null, follow_ups: null,
-    helpers: judges?.models ?? { reranker: null, verifier: null }, ...over,
+    query, candidates: [], evidence: [], first_try: null, sentences: [], left_out: 0, stage_ms, metrics: null,
+    follow_ups: null,
+    retrieval, check_ms: null, queued_ms: null, helpers_ms: null, hidden_ms: null,
+    helpers: { ...(judges?.models ?? { reranker: null, verifier: null }), threads: judges?.threads ?? null }, ...over,
   });
   const unread = {
     kind: plan.kind, window: null, newest_day: null, count: null, stories: [], weak: false, prompt: null, answer: "",
@@ -143,10 +148,14 @@ export async function runChatTurn(
     };
   };
 
+  /** A stop given before the answer is written ends the turn with no answer. */
+  const stopped = (): ChatTurnResult => ({ ...unread, trace: trace({ outcome: "stopped" }) });
+
   if (chat === "plain") {
     const sentence = smallTalkReply(question, settings.small_talk)!.replaceAll("{name}", settings.name);
     return { ...unread, kind: "chat", answer: sentence, shown: sentence, trace: trace({ outcome: "answered" }) };
   }
+  if (signal?.aborted) return stopped();
 
   const gathered = await timed("retrieve", () => gatherStories(
     plan, {
@@ -155,6 +164,8 @@ export async function runChatTurn(
       older: ranksText(plan.kind) && !plan.dated ? settings.retrieve.background_candidates : 0,
       today, settings,
     }, reader));
+  retrieval = gathered.timings;
+  if (signal?.aborted) return stopped();
   onStage?.({
     stage: "retrieve", candidates: gathered.stories.length, newest_day: gathered.newest_day, window: gathered.window,
     background: gathered.background,
@@ -175,8 +186,15 @@ export async function runChatTurn(
       lambda: settings.rerank.mmr_lambda, stop: new Set(settings.stop_words),
       search: {
         queries: searches, keep: settings.rerank.search_keep_logit, discount: settings.rerank.search_discount,
+        share: settings.rerank.search_share,
       },
-    }));
+      older: { before: gathered.window?.from ?? null, share: settings.rerank.older_share },
+      ...(signal ? { signal } : {}),
+    })).catch((error: unknown) => {
+      if (error !== signal?.reason) throw error;
+      return null;
+    });
+  if (!ranked || signal?.aborted) return stopped();
   const kept = new Set(ranked.kept.map(storyKey));
   const candidates = gathered.stories.map((story): CandidateTrace => ({
     date: story.date, item_id: story.item_id, score: story.score,
@@ -204,7 +222,7 @@ export async function runChatTurn(
   }
 
   const reasoningTokens = settings.think ? model.reasoningTokens : 0;
-  const { stories, reply, limit } = await timed("reason", async () => {
+  const { stories, reply, limit, first_try } = await timed("reason", async () => {
     const roomFor = answerLimit(budget, reasoningTokens);
     const prompt = await fitAnswerPrompt({
       question, earlier: plan.kind === "follow_up" ? request.earlier?.question ?? null : null,
@@ -223,20 +241,23 @@ export async function runChatTurn(
       }));
     const think = reasoningTokens > 0;
     const reply = await ask(think, roomFor, null);
-    if (signal?.aborted || showAnswer(reply.answer, stories.length)) return { stories, reply, limit: roomFor };
+    if (signal?.aborted || showAnswer(reply.answer, stories.length)) {
+      return { stories, reply, limit: roomFor, first_try: null };
+    }
     // A model that ran out of room while reasoning, or wrote nothing, is asked again with its answer started.
     const { reply_start } = settings.prompts;
     const again = await ask(false, budget.answer_tokens, reply.reasoning, reply_start);
     const wrote = showAnswer(again.answer.replace(reply_start, ""), stories.length);
     return {
       stories, reply: { ...again, answer: wrote ? again.answer : "", reasoning: reply.reasoning },
-      limit: budget.answer_tokens,
+      limit: budget.answer_tokens, first_try: { answer: reply.answer, timings: reply.timings },
     };
   });
 
   // Small models often number the wrong story, so each sentence cites the story its words come from.
   const shown = citeSentences(showAnswer(reply.answer, stories.length, { question, bold: settings.emphasis }),
-    stories.map(story => `${story.title}\n${story.summary}`), new Set(settings.stop_words), settings.cite);
+    stories.map(story => `${story.title}\n${summaryOf(story, budget.story_chars)}`),
+    new Set(settings.stop_words), settings.cite);
   const cited = orderCitedStories(shown).map(number => {
     const { date, item_id } = stories[number - 1]!;
     return { date, item_id };
@@ -244,6 +265,6 @@ export async function runChatTurn(
   return {
     ...base, stories, prompt: reply.prompt, answer: reply.answer, reasoning: reply.reasoning,
     cut_off: !signal?.aborted && (reply.timings.decode_tokens ?? 0) >= limit, shown, cited,
-    timings: reply.timings, trace: trace({ outcome: "answered", candidates }),
+    timings: reply.timings, trace: trace({ outcome: "answered", candidates, first_try }),
   };
 }

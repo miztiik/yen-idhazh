@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Show how long one finished article or verdict took, in processor time and on the clock. */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import ChoiceTiles from '$lib/components/ChoiceTiles.svelte';
 	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
@@ -97,9 +97,9 @@
 			{#each halves as half (half.id)}
 				<div>
 					<h4>
-						<ChartMethod label={`About ${half.title}`} text={half.title}>
+						<ExplainTip label={`About ${half.title}`} text={half.title}>
 							{#snippet children()}<p>{half.about}</p>{/snippet}
-						</ChartMethod>
+						</ExplainTip>
 					</h4>
 					<HeadlineMetric
 						series={slots.map((slot, index) => ({ day: slot.date, value: half.values[index], ...headlineNames(slots, index) }))}

@@ -110,19 +110,19 @@
 	}
 	.record-actions [data-panel-refresh] { position: relative; }
 	.record-actions [data-panel-refresh][aria-disabled='true'] { cursor: progress; }
-	/* While a refresh runs, a beam circles the button's outline. */
+	/* While a refresh runs, a beam circles the button's outline. The ring is the border box minus the content box,
+	   which the browser smooths on both edges; a radial mask's hard stop would leave it jagged. */
 	.record-actions [data-panel-refresh][aria-disabled='true']::after {
 		content: '';
 		position: absolute;
 		inset: -1px;
+		padding: 2px;
 		border-radius: inherit;
 		background: var(--gradient-wordmark);
-		-webkit-mask-image: conic-gradient(transparent, #000),
-			radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-		mask-image: conic-gradient(transparent, #000),
-			radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-		-webkit-mask-composite: source-in;
-		mask-composite: intersect;
+		-webkit-mask: conic-gradient(transparent, #000), linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+		mask: conic-gradient(transparent, #000), linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+		-webkit-mask-composite: source-in, xor, source-over;
+		mask-composite: intersect, exclude, add;
 		animation: refresh-orbit 1.35s linear infinite;
 	}
 	@keyframes refresh-orbit {
@@ -130,8 +130,10 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.record-actions [data-panel-refresh][aria-disabled='true']::after {
-			-webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-			mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+			-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+			mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+			-webkit-mask-composite: xor;
+			mask-composite: exclude;
 			opacity: 0.65;
 			animation: none;
 		}

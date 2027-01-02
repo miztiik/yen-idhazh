@@ -8,12 +8,13 @@ import { VerdictSchema } from "./read-similarity-config";
 import { canonicalSimilarityJson } from "./canonical-similarity-json";
 import { shaText } from "./similarity-digests";
 
-const REASK = "Do these two report on the exact same event? Return a JSON object with verdict YES, NO or UNCLEAR.";
+const REASK = "Do these two report the same main event? Return a JSON object with verdict YES or NO.";
 export const similarityUserTurn = (left: string, right: string) =>
   `First:\n${untrustedBlock(left)}\n\nSecond:\n${untrustedBlock(right)}\n\n${REASK}`;
 
 export function similarityBoundedReading(
-  model: SimilarityConfig["model"], budget: number, explanation?: ExplanationKnobs,
+  model: Pick<SimilarityConfig["model"], "thinking_close" | "reasoning_delimiters">, budget: number,
+  explanation?: ExplanationKnobs,
 ) {
   if (model.thinking_close === null) {
     throw new Error("Similarity requires the selected thinking preset");

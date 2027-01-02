@@ -1,6 +1,6 @@
 # The HTML docs pages
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2027-01-02
 
 Which files make up the interactive HTML docs, what does a page need to join
 them, and how does the site serve them? The site serves them under `/docs/`,
@@ -33,6 +33,9 @@ load, and changes the copies:
   the build.
 - Each page gets a content policy that runs only the site's files and the page's
   own inline scripts.
+- The frame gets the site's own menu, the one every page has, with the theme
+  switch in it. From a checkout there is no menu, so the header keeps a theme
+  button.
 - The frame links back to the digest and to the repository.
 
 A change to a page, style or script here runs the site build in CI.
@@ -62,14 +65,19 @@ stories pages,
 [explain-top-stories.test.ts](../../services/top-stories/test/explain-top-stories.test.ts)
 runs their example day through the real selector. For the planner pages,
 [explain-digest-plan.test.ts](../../services/feed-ingest-plan/test/explain-digest-plan.test.ts)
-runs their examples and recorded runs through the planner's code. For the Topics
+runs their examples and recorded runs through the planner's code. The Summaries
+pages take the confidence band thresholds from the planner pages' script, so the
+same test holds them. For the Topics
 pages,
 [explain-topic-pages.test.ts](../../services/track-topics/test/explain-topic-pages.test.ts)
 holds their numbers to the topic run's config and runs their examples through its
 code. The Kurious pages run the chat's own rules and settings, bundled into
 [chat-rules.generated.js](../concepts/curious-chat/chat-rules.generated.js);
 [explain-curious-chat.test.ts](../../packages/curious-chat/test/explain-curious-chat.test.ts)
-fails when the chat moves on. Regenerate the bundle with:
+fails when the chat moves on. The Thinkle page marks each number and its example
+exchange, and
+[explain-thinkle.test.ts](../../services/thinkle/test/explain-thinkle.test.ts)
+holds them to the Thinkle settings and the judge's known answers. Regenerate the chat bundle with:
 
 ```text
 bun run --cwd packages/curious-chat bundle:docs

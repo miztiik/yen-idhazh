@@ -1,11 +1,11 @@
 /** What do the steps of one evaluation run write for each other to read? */
 import { CASE_KINDS } from "@idhazh/curious-chat/chat-cases";
 import {
-  CandidateSchema, MetricsSchema, OUTCOMES, SentenceSchema, TurnTraceSchema,
+  CandidateSchema, MetricsSchema, OUTCOMES, SentenceSchema, TimingsSchema, TurnTraceSchema,
 } from "@idhazh/curious-chat/turn-trace";
 import { z } from "zod";
 
-export const EVAL_RECORDS_VERSION = "2026-12-29";
+export const EVAL_RECORDS_VERSION = "2026-12-30";
 export const EVAL_RECORDS_CHANGELOG = [{
   version: "2026-12-28",
   change: "Record each answer's outcome, rewrite, candidates, turn measures and stage times, and the run's arm, "
@@ -31,11 +31,16 @@ export const EVAL_RECORDS_CHANGELOG = [{
   version: "2026-12-29",
   change: "Add the declined outcome.",
   why: "The chat says it does not know when no story scores as answering.",
+}, {
+  version: "2026-12-30",
+  change: "Add token gaps to every timing, the relevancy question's timings, the passages and disputing stories "
+    + "behind each verdict and the stopped outcome; older files read the fields as null or empty.",
+  why: "A stall between tokens shows in the gaps, and a wrong verdict is traced to its passage.",
 }] as const;
 
-const Version = z.enum(["2026-12-28", EVAL_RECORDS_VERSION]);
+// Every version the changelog names stays readable.
+const Version = z.literal(EVAL_RECORDS_CHANGELOG.map(entry => entry.version));
 const Count = z.int().nonnegative();
-const Measure = z.number().nonnegative().nullable();
 
 export const DeviceClassSchema = z.enum(["desktop", "phone", "cpu"]);
 export type DeviceClass = z.infer<typeof DeviceClassSchema>;
@@ -66,10 +71,7 @@ export const AnswerRecordSchema = z.strictObject({
   sentences: z.array(SentenceSchema),
   turn_metrics: MetricsSchema.nullable().describe("The measures the browser would take; null when no model wrote."),
   stage_ms: TurnTraceSchema.shape.stage_ms,
-  timings: z.strictObject({
-    first_word_ms: Measure, prefill_tokens: Count.nullable(), prefill_tps: Measure,
-    decode_tokens: Count.nullable(), decode_tps: Measure,
-  }).nullable(),
+  timings: TimingsSchema.nullable(),
   error: z.string().nullable(),
 });
 export type AnswerRecord = z.infer<typeof AnswerRecordSchema>;

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>How Thinkle writes a joke - Docs</title>
+	<link rel="stylesheet" href="../../assets/docs-frame.css">
+	<script src="../../assets/list-docs-pages.js"></script>
+	<script src="../../assets/draw-docs-rail.js"></script>
+	<script src="../../assets/draw-docs-frame.js"></script>
+	<style>
+		.news { margin-block-start: 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
+		.talk { display: grid; gap: var(--space-3); max-inline-size: 36rem; }
+		.say { margin: 0; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-xl); background: var(--color-surface-raised); padding: var(--space-3) var(--space-4); font-size: var(--text-lg); line-height: var(--leading-lg); }
+		.say b { display: block; font-size: var(--text-xs); }
+		.say.first { margin-inline-end: var(--space-6); }
+		.say.first b { color: var(--glyph-tone-2); }
+		.say.second { margin-inline-start: var(--space-6); }
+		.say.second b { color: var(--glyph-tone-4); }
+		.flow { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+		.step { margin-block-start: var(--space-3); }
+		.step h3 { margin-block-start: 0; }
+		td, th { text-align: start; vertical-align: top; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>How Thinkle writes a joke</h1>
+		<p class="lead">Once a day a small model picks one story from the news and jokes about its headline in two lines between two friends. Nothing publishes until a judge has read it.</p>
+
+		<h2>One exchange</h2>
+		<div class="panel">
+			<p class="news">The headline, made up for this page: Rivertown's new app reports potholes in seconds, repairs take eight months</p>
+			<div class="talk">
+				<p class="say first"><b data-setting="speakers.0">Thinkler</b><span data-example="a">Cuppington can report potholes in seconds now.</span></p>
+				<p class="say second"><b data-setting="speakers.1">Thinkleton</b><span data-example="b">Lovely. That leaves eight months to get to know each one.</span></p>
+			</div>
+		</div>
+
+		<h2>From news to joke</h2>
+		<ol class="flow" aria-label="The steps">
+			<li><button type="button" aria-pressed="true" data-step="shortlist">Shortlist</button></li>
+			<li><button type="button" aria-pressed="false" data-step="screen">Screen</button></li>
+			<li><button type="button" aria-pressed="false" data-step="pick">Pick</button></li>
+			<li><button type="button" aria-pressed="false" data-step="write">Write</button></li>
+			<li><button type="button" aria-pressed="false" data-step="judge">Judge</button></li>
+			<li><button type="button" aria-pressed="false" data-step="publish">Publish</button></li>
+		</ol>
+		<div class="panel step" aria-live="polite">
+			<section data-panel="shortlist">
+				<h3>Code shortlists the day</h3>
+				<p>A word list sets aside stories that mention death, injury, violence, war, disaster, disease or abuse, and headlines about police, courts or accusations. The model never sees those. The rest are lined up by how many newsrooms cover them, then by newest.</p>
+			</section>
+			<section data-panel="screen" hidden>
+				<h3>The model screens the whole day</h3>
+				<p>It reads every headline, <b data-setting="screen.batch">25</b> at a time, and keeps at most <b data-setting="screen.keep">3</b> from each batch where someone in charge trips over their own rule or promise. It stops after <b data-setting="screen.minutes">15</b> minutes.</p>
+			</section>
+			<section data-panel="pick" hidden>
+				<h3>The model picks</h3>
+				<p>It reads up to <b data-setting="items_for_model">20</b> of those, with the start of each story, in a shuffled order. It rates each from 0 to 3 and names its <b data-setting="picks">3</b> best, with one sentence saying why.</p>
+			</section>
+			<section data-panel="write" hidden>
+				<h3>The model writes</h3>
+				<p>It reads only the headline and writes the two lines and a short title, with made-up names. It may think for up to <b data-setting="calls.write.thinking_tokens">2,048</b> tokens before it answers.</p>
+			</section>
+			<section data-panel="judge" hidden>
+				<h3>A judge reads it</h3>
+				<p>Before it judges anything, the judge must spot a real city in one practice question and clear an invented town in another. Then it reads the lines as a reader would, and a second check compares them with the story.</p>
+			</section>
+			<section data-panel="publish" hidden>
+				<h3>It publishes, or nothing does</h3>
+				<p>A refused draft gets one more try. If that fails too, the last good one stays up. The run starts at 13:30 UTC, or after a later news refresh if GitHub skips that, and must finish within <b data-setting="time_limit_minutes">120</b> minutes.</p>
+			</section>
+		</div>
+
+		<h2>What stops a bad one</h2>
+		<table>
+			<thead><tr><th scope="col">The problem</th><th scope="col">What stops it</th></tr></thead>
+			<tbody>
+				<tr><td>A grim or accusing story</td><td>A word list in code, before the model sees it</td></tr>
+				<tr><td>A real name, no satire, or mocking people who are hurt, poor, sick or dead, or a religious, ethnic or gender group</td><td>The judge, which sees only the lines</td></tr>
+				<tr><td>A story that tells the writer what to say</td><td>The judge that reads the story</td></tr>
+				<tr><td>A web address, a handle, odd characters or a line too long</td><td>Code</td></tr>
+			</tbody>
+		</table>
+
+		<h2>What it costs</h2>
+		<p>One open model, Qwen3.8 9B, on a free hosted runner. On a slow runner a run takes about an hour and a half, almost all of it the model thinking.</p>
+
+		<p class="reference">The rules: <a href="../../architecture/publishing/thinkle.md">Thinkle</a>. What the judge and writer answered on a fixed test set: <a href="../../reference/benchmarks/what-the-thinkle-writers-and-judges-answer.md">readings</a>.</p>
+	</main>
+	<script>
+		(function () {
+			'use strict';
+			const buttons = [...document.querySelectorAll('[data-step]')];
+			for (const button of buttons) {
+				button.addEventListener('click', () => {
+					for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+					for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== button.dataset.step;
+				});
+			}
+		})();
+	</script>
+</body>
+</html>

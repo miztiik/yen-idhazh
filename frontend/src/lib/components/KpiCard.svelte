@@ -31,6 +31,7 @@
 		track = null,
 		headline = null,
 		headerMeta = null,
+		heading = null,
 		trend = null,
 		windowed = null,
 		windowDays = null,
@@ -63,6 +64,8 @@
 		headline?: Snippet | null;
 		/** Optional quiet meta text aligned on the label row (for example a window total). */
 		headerMeta?: string | null;
+		/** Replaces the plain label, for a title that opens its own help. */
+		heading?: Snippet | null;
 		/** A trend drawn as markup, in the card's own trend slot. It carries its
 		 * own readout strip and declares it. */
 		trend?: Snippet | null;
@@ -96,7 +99,11 @@
 	data-model-rule-to={ruleRange?.to}
 >
 	<div class="kpi-head">
-		<p class="kpi-label" data-kpi-label>{label}</p>
+		{#if heading}
+			<div class="kpi-label" data-kpi-label>{@render heading()}</div>
+		{:else}
+			<p class="kpi-label" data-kpi-label>{label}</p>
+		{/if}
 		{#if headerMeta}<span class="kpi-header-meta tabular-nums">{headerMeta}</span>{/if}
 	</div>
 	{#if headline}

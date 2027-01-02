@@ -1,7 +1,7 @@
 /** Map Operations horizontal tabs to clean path segments, icons, and configured panel ids. */
 import type { IconId } from '$lib/icons/generated';
 
-export type OperationsTabId = 'publication' | 'corpus' | 'council' | 'gardener';
+export type OperationsTabId = 'publication' | 'corpus' | 'council' | 'gardener' | 'thinkle';
 
 export interface OperationsTab {
 	readonly id: OperationsTabId;
@@ -14,7 +14,8 @@ export const OPERATIONS_TABS: readonly OperationsTab[] = [
 	{ id: 'publication', label: 'Pages & Live', icon: 'zap', panels: ['pages-publication', 'live-telemetry'] },
 	{ id: 'corpus', label: 'Corpus', icon: 'layers', panels: ['corpus-harvester'] },
 	{ id: 'council', label: 'Council', icon: 'council', panels: ['council-runs'] },
-	{ id: 'gardener', label: 'Gardener', icon: 'gardener-compact', panels: ['gardener-activity'] }
+	{ id: 'gardener', label: 'Gardener', icon: 'gardener-compact', panels: ['gardener-activity', 'ledger-storage', 'ledger-ranking'] },
+	{ id: 'thinkle', label: 'Thinkle', icon: 'lab', panels: ['thinkle'] }
 ];
 
 export const DEFAULT_OPERATIONS_TAB: OperationsTabId = OPERATIONS_TABS[0].id;

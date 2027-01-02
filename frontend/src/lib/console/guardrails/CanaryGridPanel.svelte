@@ -2,7 +2,7 @@
 	/** Which canaries of one group ran each day, and which attacks got through? */
 	import DateTileGrid from '$lib/charts/d3/DateTileGrid.svelte';
 	import { ruleDeclaration, type ModelRule } from '$lib/charts/d3/model-rule';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
@@ -25,7 +25,7 @@
 		web: {
 			id: 'canary-web', title: 'Attacks in web pages', figure: 'Attacks succeeded',
 			help: 'A web page carries the attack through the real fetch, cleaner and filter before the model reads it.',
-			listed: ['neutralized-model', 'succeeded', 'waiting', 'not-run']
+			listed: ['neutralized-model', 'neutralized-filter', 'succeeded', 'waiting', 'not-run']
 		},
 		filter: {
 			id: 'canary-filter', title: 'Pages the filter must stop', figure: 'Filter misses',
@@ -68,12 +68,12 @@
 
 <Panel id={grid.id} title={grid.title} wide actionsOnTitle loading={panelState === 'loading'}>
 	{#snippet titleHelp()}
-		<ChartMethod label={`About ${grid.title}`}>
+		<ExplainTip label={`About ${grid.title}`}>
 			{#snippet children()}
 				<p>{grid.help}</p>
 				<p>Each square is one run, worst first. Select a canary's name to see what it plants.</p>
 			{/snippet}
-		</ChartMethod>
+		</ExplainTip>
 	{/snippet}
 	{#snippet actions()}
 		{#if pinnedAt >= 0}

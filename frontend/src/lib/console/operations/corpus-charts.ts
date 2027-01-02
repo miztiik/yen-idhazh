@@ -1,4 +1,4 @@
-/** Project corpus harvest receipts into synchronized UTC cadence, storage, replacement and intake-yield views. */
+/** Project corpus harvest receipts into synchronized UTC run and day views: run outcomes, additions and removals. */
 
 import { factsOf, type FactInput, type ReadoutFacts } from '../../charts/readout';
 import type { Row } from '../../data/slice-shapes';
@@ -11,39 +11,19 @@ import {
 	corpusCount,
 	corpusFaultLabels,
 	corpusOutcomeLabels,
-	formatStorageBytes,
+	sumCorpusCounts,
 	type CorpusBucket,
 	type CorpusFaultReason,
 	type CorpusStatus
 } from './corpus-run-rows';
 
-export type CorpusPlotKind = 'cadence' | 'stored' | 'replaced' | 'yield';
+export type CorpusPlotKind = 'cadence' | 'flow';
 
-export interface YieldParts {
-	readonly obs: number;
-	readonly admitted: number;
-	readonly held: number;
-	readonly quality: number;
-	readonly extract: number;
-	readonly fetch: number;
-	readonly invalid: number;
-}
-
-export interface YieldSeriesDef {
-	readonly key: Exclude<keyof YieldParts, 'obs'>;
-	readonly label: string;
-	readonly token: string;
-	readonly optional?: boolean;
-}
-
-/** Fixed bottom-to-top intake stack using distinct Console tokens across light and dark themes. */
-export const CORPUS_YIELD_SERIES: readonly YieldSeriesDef[] = [
-	{ key: 'admitted', label: 'Admitted', token: '--chart-published' },
-	{ key: 'held', label: 'Already held / capped', token: '--chart-measure' },
-	{ key: 'quality', label: 'Quality rejected', token: '--chart-thermal-violet' },
-	{ key: 'extract', label: 'Extract failed', token: '--chart-run-warning' },
-	{ key: 'fetch', label: 'Fetch failed', token: '--chart-run-failed' },
-	{ key: 'invalid', label: 'Invalid files', token: '--chart-8', optional: true }
+/** Bottom-to-top stack of one bar: articles swapped in, added to free space, then removed without a replacement. */
+export const CORPUS_FLOW_SERIES = [
+	{ key: 'replaced', label: 'Replaced an old article', token: '--chart-measure' },
+	{ key: 'grown', label: 'Filled free space', token: '--chart-published' },
+	{ key: 'unreplaced', label: 'Removed, not replaced', token: '--chart-run-warning' }
 ] as const;
 
 export interface CorpusPlotItem {
@@ -61,18 +41,12 @@ export interface CorpusPlotItem {
 	readonly bucket: CorpusBucket;
 	readonly inputCoverage: string;
 	readonly faultReason: CorpusFaultReason | null;
-	readonly rowsBefore: number | null;
-	readonly rowsAfter: number | null;
+	/** Articles added; null when no update completed. */
 	readonly newRows: number | null;
 	readonly evictedRows: number | null;
-	readonly storedBytes: number | null;
-	readonly rotationMonth: string | null;
-	readonly capacityRows: number | null;
-	readonly monthTargetRows: number | null;
-	readonly monthReplacedAfter: number | null;
-	readonly truncatedCandidates: number | null;
+	/** Removals that no addition in the same run took the place of. */
+	readonly unreplacedRows: number;
 	readonly runs: readonly Row[];
-	readonly parts: YieldParts | null;
 }
 
 export interface CorpusSelection {
@@ -84,8 +58,7 @@ export interface CorpusView extends RunDaySeries<Row, CorpusPlotItem> {
 	readonly days: readonly string[];
 	readonly unavailable: ReadonlySet<string>;
 	readonly totals: Readonly<Record<CorpusBucket | 'total', number>>;
-	readonly hasInvalid: boolean;
-	readonly hasZeroObs: boolean;
+	readonly hasUncounted: boolean;
 	readonly hasUnavailable: boolean;
 }
 
@@ -93,17 +66,14 @@ export function corpusRunKey(run: Row): string {
 	return `${String(run.date)}/${String(run.run_id)}/${String(run.attempt)}`;
 }
 
-/** Partition one harvest receipt's assessed files into additive counts summing to `observed_items`. */
-export function yieldPartsOf(run: Row): YieldParts | null {
-	const obs = corpusCount(run.observed_items);
-	if (obs === null || obs <= 0) return null;
-	const admitted = corpusCount(run.new_rows) ?? 0;
-	const fetch = corpusCount(run.fetch_failed_items) ?? 0;
-	const extract = corpusCount(run.extract_failed_items) ?? 0;
-	const quality = corpusCount(run.quality_rejected_items) ?? 0;
-	const invalid = corpusCount(run.invalid_items) ?? 0;
-	const held = Math.max(0, obs - admitted - fetch - extract - quality - invalid);
-	return { obs, admitted, held, quality, extract, fetch, invalid };
+export function corpusFlowParts(item: Pick<CorpusPlotItem, 'newRows' | 'evictedRows' | 'unreplacedRows'>) {
+	const replaced = Math.max(0, (item.evictedRows ?? 0) - item.unreplacedRows);
+	return { replaced, grown: Math.max(0, (item.newRows ?? 0) - replaced), unreplaced: item.unreplacedRows };
+}
+
+function unreplacedOf(run: Row): number {
+	const added = corpusCount(run.new_rows);
+	return added === null ? 0 : Math.max(0, (corpusCount(run.evicted_rows) ?? 0) - added);
 }
 
 function asItem(run: Row, day: string, indexInDay: number, runsInDay: number): CorpusPlotItem {
@@ -123,76 +93,25 @@ function asItem(run: Row, day: string, indexInDay: number, runsInDay: number): C
 		bucket: corpusBucketOf(status),
 		inputCoverage: String(run.input_coverage),
 		faultReason: run.fault_reason == null ? null : String(run.fault_reason) as CorpusFaultReason,
-		rowsBefore: corpusCount(run.rows_before),
-		rowsAfter: corpusCount(run.rows_after),
 		newRows: corpusCount(run.new_rows),
 		evictedRows: corpusCount(run.evicted_rows),
-		storedBytes: corpusCount(run.stored_bytes),
-		rotationMonth: typeof run.rotation_month === 'string' ? run.rotation_month : null,
-		capacityRows: corpusCount(run.capacity_rows),
-		monthTargetRows: corpusCount(run.month_target_rows),
-		monthReplacedAfter: corpusCount(run.month_replaced_after),
-		truncatedCandidates: corpusCount(run.truncated_candidates),
-		runs: [run],
-		parts: yieldPartsOf(run)
+		unreplacedRows: unreplacedOf(run),
+		runs: [run]
 	};
 }
 
 function combineDay(day: string, list: readonly Row[]): CorpusPlotItem {
-	const latest = list[list.length - 1]!;
-	const status = String(latest.status) as CorpusStatus;
-	const verifiedRows = list.filter((row) => corpusCount(row.rows_after) !== null);
-	const verifiedRep = list.filter((row) => corpusCount(row.month_replaced_after) !== null &&
-		corpusCount(row.month_target_rows) !== null);
-	const firstVerified = verifiedRows[0] ?? null;
-	const lastVerified = verifiedRows.at(-1) ?? null;
-	const lastRep = verifiedRep.at(-1) ?? null;
-	const dayAdded = verifiedRows.reduce((sum, row) => sum + (corpusCount(row.new_rows) ?? 0), 0);
-	const dayEvicted = verifiedRep.reduce((sum, row) => sum + (corpusCount(row.evicted_rows) ?? 0), 0);
-	const measured = list.map(yieldPartsOf).filter((parts): parts is YieldParts => parts !== null);
-	const parts = measured.length === 0 ? null : measured.reduce<YieldParts>((acc, cur) => ({
-		obs: acc.obs + cur.obs,
-		admitted: acc.admitted + cur.admitted,
-		held: acc.held + cur.held,
-		quality: acc.quality + cur.quality,
-		extract: acc.extract + cur.extract,
-		fetch: acc.fetch + cur.fetch,
-		invalid: acc.invalid + cur.invalid
-	}), { obs: 0, admitted: 0, held: 0, quality: 0, extract: 0, fetch: 0, invalid: 0 });
-	const truncRuns = list.map((row) => corpusCount(row.truncated_candidates)).filter((v): v is number => v !== null);
+	const latest = asItem(list.at(-1)!, day, 0, 1);
 	return {
+		...latest,
 		kind: 'day',
 		key: day,
-		day,
-		indexInDay: 0,
-		runsInDay: 1,
-		observedAt: String(latest.observed_at_utc),
-		digestDate: String(latest.digest_date ?? day),
-		runId: String(latest.run_id),
-		attempt: Number(latest.attempt),
-		trigger: String(latest.trigger),
-		status,
-		bucket: corpusBucketOf(status),
-		inputCoverage: String(latest.input_coverage),
-		faultReason: latest.fault_reason == null ? null : String(latest.fault_reason) as CorpusFaultReason,
-		rowsBefore: firstVerified ? corpusCount(firstVerified.rows_before) : null,
-		rowsAfter: lastVerified ? corpusCount(lastVerified.rows_after) : null,
-		newRows: verifiedRows.length > 0 ? dayAdded : null,
-		evictedRows: verifiedRep.length > 0 ? dayEvicted : null,
-		storedBytes: lastVerified ? corpusCount(lastVerified.stored_bytes) : null,
-		rotationMonth: lastRep && typeof lastRep.rotation_month === 'string' ? lastRep.rotation_month : null,
-		capacityRows: lastVerified ? corpusCount(lastVerified.capacity_rows) : null,
-		monthTargetRows: lastRep ? corpusCount(lastRep.month_target_rows) : null,
-		monthReplacedAfter: lastRep ? corpusCount(lastRep.month_replaced_after) : null,
-		truncatedCandidates: truncRuns.length > 0 ? truncRuns.reduce((a, b) => a + b, 0) : null,
-		runs: list,
-		parts
+		newRows: sumCorpusCounts(list, 'new_rows'),
+		evictedRows: sumCorpusCounts(list, 'evicted_rows'),
+		unreplacedRows: list.reduce((sum, row) => sum + unreplacedOf(row), 0),
+		runs: list
 	};
 }
-
-/** Narrow screens at <=14D allow compact per-run bars down to 2px before auto-collapsing. */
-const NARROW_WINDOW_MAX_DAYS = 14;
-const NARROW_MIN_BAR_SLOT_PX = 2;
 
 /** Derive aligned UTC items and totals for the harvest charts. */
 export function deriveCorpusView(input: {
@@ -205,18 +124,13 @@ export function deriveCorpusView(input: {
 }): CorpusView {
 	const { runs, calendar, unavailableDays, requestedGrain, plotWidth, minBarSlotPx } = input;
 	const unavailable = new Set(unavailableDays);
-	const narrowWindow = calendar.length <= NARROW_WINDOW_MAX_DAYS;
-	const effectiveMinBarSlotPx = narrowWindow
-		? Math.min(minBarSlotPx, NARROW_MIN_BAR_SLOT_PX)
-		: minBarSlotPx;
 	const series = projectRunDaySeries({
 		runs,
 		calendar,
 		utcDayOf: (run) => String(run.date),
 		requestedGrain,
 		plotWidth,
-		daySlotGutterPx: narrowWindow && plotWidth < 400 ? 2 : 4,
-		minBarSlotPx: effectiveMinBarSlotPx,
+		minBarSlotPx,
 		collapseAtDays: RUN_GRAIN_COLLAPSE_DAYS,
 		projectRun: asItem,
 		summarizeDay: combineDay
@@ -231,27 +145,33 @@ export function deriveCorpusView(input: {
 		days: calendar,
 		unavailable,
 		totals,
-		hasInvalid: items.some((item) => (item.parts?.invalid ?? 0) > 0),
-		hasZeroObs: items.some((item) => item.parts === null),
+		hasUncounted: items.some((item) => item.newRows === null),
 		hasUnavailable: calendar.some((day) => unavailable.has(day))
 	};
 }
 
-/** Place one bar inside its UTC day slot with consistent gutters across all plots. */
+/**
+ * Place one bar inside its UTC day slot. Bars are sized for `peakRuns`, the busiest day, so all share one
+ * width; a crowded window gives up padding, then gaps, before a bar spills over.
+ */
 export function itemRectX(
 	dayCount: number,
 	dayIndex: number,
 	indexInDay: number,
 	runsInDay: number,
+	peakRuns: number,
 	left: number,
 	plotWidth: number
 ) {
 	const slotW = plotWidth / Math.max(1, dayCount);
 	const slotLeft = left + dayIndex * slotW;
-	const pad = Math.min(8, slotW * 0.14);
-	const innerW = Math.max(4, slotW - pad * 2);
-	const gap = runsInDay > 1 ? Math.min(3, Math.max(0.5, innerW * 0.04)) : 0;
-	const barW = Math.min(30, Math.max(1.5, (innerW - gap * (runsInDay - 1)) / Math.max(1, runsInDay)));
+	const fit = Math.max(1, peakRuns, runsInDay);
+	const pad = Math.max(0.5, Math.min(8, slotW * 0.14, (slotW - 1.5 * fit) / 2));
+	const innerW = slotW - pad * 2;
+	const gap = fit > 1
+		? Math.max(0, Math.min(3, Math.max(0.5, innerW * 0.04), innerW / fit - 1.5))
+		: 0;
+	const barW = Math.min(30, (innerW - gap * (fit - 1)) / fit);
 	const groupW = barW * runsInDay + gap * Math.max(0, runsInDay - 1);
 	const startX = slotLeft + (slotW - groupW) / 2;
 	return {
@@ -292,8 +212,7 @@ export function corpusHoverFacts(
 	day: string,
 	item: CorpusPlotItem | null,
 	unavailable: boolean,
-	formatInt: (value: number) => string,
-	formatPct: (value: number) => string
+	formatInt: (value: number) => string
 ): ReadoutFacts {
 	if (item === null) {
 		return factsOf(
@@ -304,6 +223,7 @@ export function corpusHoverFacts(
 	}
 	const heading = corpusItemHeading(item);
 	const facts: FactInput[] = [];
+	const count = (value: number | null) => value === null ? null : formatInt(value);
 	if (plotKind === 'cadence') {
 		facts.push({ label: 'Outcome', value: corpusOutcomeLabels[item.status] });
 		if (item.kind === 'run') {
@@ -314,62 +234,18 @@ export function corpusHoverFacts(
 		if (item.faultReason !== null) {
 			facts.push({ label: 'Fault', value: corpusFaultLabels[item.faultReason] });
 		}
-		facts.push({ label: 'Admitted', value: item.newRows === null ? null : formatInt(item.newRows) });
-		facts.push({ label: 'Replaced', value: item.evictedRows === null ? null : formatInt(item.evictedRows) });
-	} else if (plotKind === 'stored') {
-		facts.push({
-			label: 'Articles stored',
-			swatch: 'var(--chart-measure)',
-			value: item.rowsAfter === null
-				? null
-				: `${formatInt(item.rowsAfter)} / ${item.capacityRows === null ? 'Unknown' : formatInt(item.capacityRows)}`
-		});
-		facts.push({
-			label: 'Newly admitted',
-			swatch: 'var(--chart-published)',
-			value: item.newRows === null ? null : `+${formatInt(item.newRows)}`
-		});
-		if (item.rowsAfter !== null && item.capacityRows !== null && item.capacityRows > 0) {
-			facts.push({ label: 'Capacity filled', value: `${formatPct((item.rowsAfter / item.capacityRows) * 100)}%` });
-		}
-		if (item.storedBytes !== null) {
-			facts.push({ label: 'Stored size', value: formatStorageBytes(item.storedBytes) });
-		}
-	} else if (plotKind === 'replaced') {
-		facts.push({
-			label: item.kind === 'run' ? 'Replaced in run' : 'Replaced on day',
-			value: item.evictedRows === null ? null : `${item.evictedRows > 0 ? '+' : ''}${formatInt(item.evictedRows)}`
-		});
-		facts.push({
-			label: 'Month cumulative',
-			value: item.monthReplacedAfter === null
-				? null
-				: `${formatInt(item.monthReplacedAfter)} / ${item.monthTargetRows === null ? 'Unknown' : formatInt(item.monthTargetRows)}`
-		});
-		if (item.monthReplacedAfter !== null && item.monthTargetRows !== null && item.monthTargetRows > 0) {
-			facts.push({ label: 'Monthly goal met', value: `${formatPct((item.monthReplacedAfter / item.monthTargetRows) * 100)}%` });
-		}
-		if (item.monthReplacedAfter !== null && item.capacityRows !== null && item.capacityRows > 0) {
-			facts.push({ label: 'Share of capacity', value: `${formatPct((item.monthReplacedAfter / item.capacityRows) * 100)}%` });
-		}
-	} else if (item.parts !== null) {
-		const p = item.parts;
-		facts.push({ label: 'Files assessed', value: formatInt(p.obs) });
-		for (const series of CORPUS_YIELD_SERIES) {
-			const count = p[series.key];
-			if (series.optional && count === 0) continue;
-			facts.push({
-				label: series.label,
-				swatch: `var(${series.token})`,
-				value: `${formatInt(count)} (${formatPct((count / p.obs) * 100)}%)`
-			});
-		}
-		if (item.truncatedCandidates !== null && item.truncatedCandidates > 0) {
-			facts.push({ label: 'Eligible already truncated', value: formatInt(item.truncatedCandidates) });
+		facts.push({ label: 'Added', value: count(item.newRows) });
+		facts.push({ label: 'Removed', value: count(item.evictedRows) });
+	} else if (item.newRows !== null) {
+		facts.push({ label: 'Added', value: count(item.newRows) });
+		facts.push({ label: 'Removed', value: count(item.evictedRows) });
+		const parts = corpusFlowParts(item);
+		for (const series of CORPUS_FLOW_SERIES) {
+			if (parts[series.key] > 0) facts.push({ label: series.label, swatch: `var(${series.token})`, value: formatInt(parts[series.key]) });
 		}
 	} else {
 		facts.push({
-			label: 'Input not read',
+			label: 'Not counted',
 			value: item.faultReason !== null ? corpusFaultLabels[item.faultReason] : corpusOutcomeLabels[item.status]
 		});
 	}

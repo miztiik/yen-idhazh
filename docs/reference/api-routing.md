@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2027-01-02
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -9,11 +9,12 @@ this page owns the shared route convention.
 ## Dated verb-noun operations
 
 Every first-party operation uses `/api/{YYYY-MM-DD}/{verb-noun-operation}`.
-The date is a declared protocol constant, never the request date or a value
-computed from the clock. Operation names are lowercase, hyphen-separated and
-start with a verb: `evaluate-faithfulness`, `evaluate-summary-unieval` and
-`get-summary-evaluator-schema` are examples. Health and schema operations
-follow the same convention; framework defaults are not exceptions.
+The date is a declared API route version, never the request date or a value
+computed from the clock. Source code stores each version in a named constant.
+Operation names are lowercase, hyphen-separated and start with a verb:
+`evaluate-faithfulness`, `evaluate-summary-unieval` and
+`get-summary-evaluator-schema` are examples. Health and schema operations follow
+the same convention; framework defaults are not exceptions.
 
 A breaking HTTP change advances the affected route family. Its writers,
 real clients, readiness probes, OpenAPI and tests switch together.
@@ -22,7 +23,7 @@ Matching is exact, including the absence of a trailing slash. Wrong methods
 retain the owning handler's existing refusal; a route change does not change
 method dispatch.
 
-HTTP route dates, application payload schema dates, scoring schema dates,
+HTTP route versions, application payload schema dates, scoring schema dates,
 package release versions and external protocol versions are separate
 identities. A new URL does not change score fields, calculations,
 CloudEvents `specversion`, event identity or historical recording bytes.
@@ -30,7 +31,7 @@ Each changed payload family follows its own declared compatibility rule.
 
 ## Current evaluator family
 
-The standalone Python `summary-evaluator` HTTP protocol uses the fixed date
+The standalone Python `summary-evaluator` HTTP protocol uses route version
 `2026-11-05` for UniEval scoring, health and OpenAPI schema routes on
 `127.0.0.1:3011`. Its constants live in
 `services/summary_evaluator/src/summary_evaluator/shared/contracts/api_paths.py`
@@ -56,7 +57,7 @@ listener settings.
 
 ## Current generator family
 
-The independent generator uses the same fixed HTTP date, `2026-11-05`.
+The independent generator uses the same route version, `2026-11-05`.
 Its constants live in `services/summary-generator/src/api/api-paths.ts`.
 Its payload date is separately `2026-11-06`.
 
@@ -100,7 +101,7 @@ The old host operations and unversioned shared `/health` return HTTP 404,
 without aliases or redirects. Native host operations retain HTTP 405 and
 `Allow` for wrong methods. Shared health retains its existing POST fallback
 to native dispatch, which returns HTTP 404 rather than process identity.
-The HTTP date does not restamp hardware, task-profile, cache or event schemas,
+The route version does not restamp hardware, task-profile, cache or event schemas,
 change measurements or rewrite recordings. Planner and delivery operations
 remain separate native route families.
 
@@ -120,7 +121,8 @@ from `packages/common-contracts/src/version.ts`. Their named suffix maps,
 `PLANNER_API_PATHS` and `DELIVERY_API_PATHS`, live in
 `packages/common-contracts/src/declare-feed-api-paths.ts`.
 Routers mount suffixes beneath the prefix; callers append the prefix and suffix
-once. These are protocol constants, not a runtime date or destination registry.
+once. The route version and suffixes are source declarations, not a runtime date
+or destination registry.
 
 Table D - Planner and delivery operations
 
@@ -167,7 +169,7 @@ owns the real stage HTTP composition and its supervised clients.
 
 ## Current text-analysis family
 
-The independent Python spaCy service uses the fixed HTTP date
+The independent Python spaCy service uses route version
 `2026-11-08`. Its constants live in
 `services/text_analysis/spacy/src/text_analysis/declare_api_contracts.py`.
 
@@ -253,8 +255,8 @@ The retired paths are `/api/2026-12-05/judge-model-canaries`,
 `/api/2026-12-06/judge-model-canaries`,
 `/api/2026-12-05/persist-data`, and `/api/2026-12-05/get-data-delivery-health`.
 Wrong methods return HTTP 405 with `Allow`. Fixed-text canary inputs live in
-`config/model-guardrails-canaries.json` and planted pages under
-`config/canaries/model-guardrails/`; listener host and port (`127.0.0.1:8791`)
+`config/judges/model-guardrails/alarm-canaries.json` and planted pages under
+`config/judges/model-guardrails/planted/`; listener host and port (`127.0.0.1:8791`)
 live in `config/hono-server.json`. See
 [model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md)
 and
@@ -263,7 +265,7 @@ and
 ## Current standardized data-delivery family
 
 The reusable native TypeScript data-delivery service (`services/data-delivery`)
-uses the fixed HTTP date `2026-12-06` under the `delivery` listener group
+uses route version `2026-12-06` under the `delivery` listener group
 (`127.0.0.1:8789`). Its path constants live in
 `services/data-delivery/src/declare-api-paths.ts`.
 
@@ -283,9 +285,11 @@ separate.
 
 ## Current corpus family
 
-The native scratch-only corpus service (`services/harvest-corpus`) uses
+The native corpus service (`services/harvest-corpus`) uses
 `/api/2026-12-06` on the isolated `corpus` listener. Constants live in
 `services/harvest-corpus/src/create-corpus-app.ts`.
+Its ownership, selection and publication boundaries are in
+[the Corpus architecture](../architecture/harvest-corpus.md).
 
 Table J - Corpus operations
 
@@ -295,13 +299,14 @@ Table J - Corpus operations
 | J2 | POST | `/api/2026-12-06/harvest-corpus` | Compatibility alias for J1; shares its single admission. |
 | J3 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
 | J4 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
+| J5 | POST | `/api/2026-12-06/harvest-and-publish-corpus` | Prepare from current planner text and publish the corpus and receipt in a leased invocation. |
 
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).
 
 ## Current text-encoder family
 
-The independent job-local text encoder uses the fixed HTTP date `2026-12-08`
+The independent job-local text encoder uses route version `2026-12-08`
 for vector encoding, health and schema. Its native route constants and strict
 schemas live in `services/text-encoder/src/declare-encoder-contracts.ts`.
 The previous encoder route family returns 404 without an alias. The retired
@@ -346,7 +351,7 @@ threshold review and publication.
 
 ## Current cluster-stories family
 
-The independent job-local cluster service uses the fixed HTTP date `2026-12-06`
+The independent job-local cluster service uses route version `2026-12-06`
 for its base membership, draw, health and schema operations and `2026-12-28`
 for story-day preparation. Bun owns the routes and schemas under
 `services/cluster-stories/src/`. Digest and Recovery call `assemble-story-day`
@@ -367,7 +372,7 @@ Table M - Cluster-stories operations
 All six require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and
 candidate-state boundaries. Publication and nightly preparation use these
-job-owned routes. Top stories selection keeps its own route date (Table G), and
+job-owned routes. Top stories selection keeps its own route version (Table G), and
 historical ledger addresses remain unchanged.
 
 ## Current faithfulness-scorer family
@@ -539,6 +544,13 @@ paths and contracts are declared in
 `services/serve-litert/src/declare-serving-contracts.ts`; the
 [architecture page](../architecture/serve-litert.md) lists the operations.
 
+## Current serve-onnx family
+
+`services/serve-onnx` answers for one ONNX model on the job's loopback under
+`/api/2026-12-30`, with a private lease per launch. Its paths and contracts are
+declared in `services/serve-onnx/src/declare-serving-contracts.ts`; the
+[architecture page](../architecture/serve-onnx.md) lists the operations.
+
 ## Current pages publication family
 
 `services/pages-publication` decides whether a Pages run publishes and records
@@ -677,6 +689,21 @@ Table Z - Store-graph operations
 | Z12 | POST | `/api/2026-12-27/checkpoint-graph-store` | Check the tree and write it into the directory. |
 | Z13 | GET | `/api/2026-12-27/get-store-graph-health` | Whether a store is open. |
 | Z14 | GET | `/api/2026-12-27/get-store-graph-schema` | The request, result, record and refusal JSON Schemas. |
+
+## Current Thinkle family
+
+`services/thinkle` serves one listener at the `api` address in `config/thinkle/settings.json`; a job starts and calls it itself. It picks, writes and judges only with the model the job's server lease holds. Shapes are in `services/thinkle/src/declare-thinkle-contracts.ts`; [how it works](../architecture/publishing/thinkle.md).
+
+Table W - Thinkle operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| W1 | POST | `/api/2026-12-31/rank-thinkle-candidates` | One day in; every eligible offer, widest coverage first, and the counts out. |
+| W2 | POST | `/api/2026-12-31/screen-thinkles` | Headlines in; what the model kept from each batch. |
+| W3 | POST | `/api/2026-12-31/pick-thinkle` | Ratings, picks and a reason; code's order when the model cannot pick. |
+| W4 | POST | `/api/2026-12-31/write-thinkles` | One exchange for one offer. |
+| W5 | POST | `/api/2026-12-31/judge-thinkles` | The cleaned exchange, the verdicts and the scores. |
+| W6 | GET | `/api/2026-12-31/get-thinkle-health` | Readiness, and whether a writing model is bound. |
 
 ## Upstream native-protocol exception
 

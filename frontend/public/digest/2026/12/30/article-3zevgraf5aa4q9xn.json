@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Version and capsule count",
+    "y": "Price (INR)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-3zevgraf5aa4q9xn",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Imbruvica \u20b92.65 lakh (90 capsules)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "BDR generic \u20b92,520 (30 capsules)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Other generics ~\u20b910,000-plus (30 capsules)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-118-128","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "265000"},
+    {"derived": null,"element_id": "quantity-175-181","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "2520"},
+    {"derived": null,"element_id": "quantity-939-946","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "10000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Ibrutinib Prices Across Versions",
+  "type": "bar",
+  "version": "2026-11-25"
+}

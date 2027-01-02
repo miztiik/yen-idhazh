@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-02
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -48,49 +48,58 @@ contract is `corpusReceiptContract` in
 `packages/common-contracts/src/schemas/harvest-corpus-run-row.schema.ts`. Preparing an
 update or publishing a digest is not evidence that the corpus changed.
 
-The panel draws three synchronized UTC bands over the selected window, with a
-neutral `StoneGroove` (`SlidingGroove.svelte`) `By run` / `By day` grain toggle
-sitting inline beside the `Corpus harvester (i)` heading even on `390px` phones
-(using a `2px` per-bar slot floor on `<= 14D` spans so `1D`, `7D`, and `14D`
-remain interactive on phones while auto-collapsing to daily totals at `>= 30D`
-or under extreme crowding, with the daily-totals qualification carried on the
-panel subtitle) and an inline help popover reading configured capacity and
-monthly refresh bounds from `config/corpus-harvester/harvest-corpus.json`.
+The panel leads with one UTC day's four headline figures, then draws three bands
+over the selected window. The neutral `StoneGroove` (`SlidingGroove.svelte`)
+`By run` / `By day` grain toggle, Query and Refresh sit on the title line; on
+`390px` phones the toggle takes the next line. `By day` is the default. On
+`<= 14D` spans a run's bar may thin to half a pixel, and bars never leave their
+own UTC day, so `1D`, `7D`, and `14D` keep `By run` on phones however busy the
+harvester is (short of about thirty runs a day on a 360px screen). The toggle
+falls back to daily totals at `>= 30D` or beyond that crowding; the panel
+subtitle appears only then. An inline help popover gives the configured capacity
+and residence target from `config/corpus-harvester/harvest-corpus.json`, the
+removal rule, the next scheduled slot parsed from
+`.github/workflows/digest.yml`, and that times are UTC.
 During initial load before any receipt arrives, the panel sets `loading` on
 `Panel.svelte` (`HorizonBeam`) and renders `<Reserved>` rather than flashing
-empty Band 1-3 shells showing `Unknown / Unknown`:
+empty bands showing `Unknown / Unknown`:
 
-- **Band 1 (Run cadence):** Shows the latest recorded outcome, its original UTC
-  observation time, the next scheduled UTC slot parsed from
-  `.github/workflows/digest.yml`, window totals, and discrete daily outcome
-  blocks sharing the Operations block vocabulary (solid green for applied,
-  hollow outline for no-change or capped runs, amber vertical stripe for
-  `corpus_changed`, rose diagonal stripe for failed runs, and hatched baseline
-  marks for unavailable days).
-- **Band 2 (Storage and monthly replacement):** Places two paired time-series
-  bar charts side by side on wide viewports (stacking below 1024 px).
-  The left card draws verified `rows_after` against the recorded capacity
-  ceiling, splitting held rows from newly admitted rows and retaining the
-  latest confirmed observation time. The right card draws cumulative
-  `month_replaced_after` against the mounted UTC month's replacement goal,
-  coloring each bar along the unchanged six-stop thermal ramp (cold blue at 0%
-  to hot red at 100% of   the monthly goal) with active-run evictions highlighted at the top and a
-  matching thermal progress meter beneath it (`10px` recessed pill track with a
-  floating `20px` crisp matte light-stone circular knob and `7px` inner dimple
-  carrying full ARIA `meter` semantics, intentionally decoupled from the dark
-  graphite `StoneGroove` thumb so it stays high-contrast over colored thermal
-  fills). While vacancies remain, the
-  card explicitly labels the filling phase rather than presenting zero
-  evictions as a fault. An earlier month's progress stays labelled with that
-  month while the current month remains unknown until a receipt confirms it.
-- **Band 3 (Intake yield and rejections):** Normalizes each run's (or day's)
-  assessed files (`observed_items`) to 100% stacked columns with rounded tops
-  across Admitted, Already held / capped, Quality rejected, Extract failed,
-  Fetch failed, and optional Invalid files (omitted from the key whenever zero
-  across the window). Already held / capped includes clean articles passed
-  over by [corpus selection](../../reference/harvest-corpus-api.md#input-and-eligibility).
-  Unread or zero-input attempts draw a dashed baseline mark
-  rather than a fake 0% or 100% bar.
+- **Headline:** the pinned or hovered day, otherwise the newest with receipts,
+  beside the day before it; while today still runs, the day before counts only
+  up to the same UTC time. Four figures with their change badges and nothing
+  drawn under them; each title has a dotted underline and opens a one-line
+  explanation:
+  - **Total corpus:** stored articles against the recorded capacity.
+  - **Article Intake:** articles added by runs whose update completed.
+  - **Removed:** articles that left the corpus.
+  - **Quality rejected:** new articles the quality checks turned away.
+
+  Rises in total and intake read as good and rises in rejects as bad; removals
+  have no agreed direction and stay grey.
+- **Run cadence:** the latest run's UTC time with its added count or outcome and
+  fault, and how many of the window's runs updated the corpus. Below are
+  discrete daily outcome blocks sharing the Operations block vocabulary (solid
+  green for applied, hollow outline for no-change or capped runs, amber vertical
+  stripe for `corpus_changed`, rose diagonal stripe for failed runs, and hatched
+  baseline marks for unavailable days).
+- **Article Intake:** one full-width chart, one bar per day or run, that answers
+  whether every removed article made way for a new one. A line above it says so
+  for the whole window. Each bar stacks, bottom to top:
+  - **Replaced an old article:** additions that took a removed article's place.
+  - **Filled free space:** additions beyond the removals.
+  - **Removed, not replaced:** removals beyond the run's additions: exact
+    copies, or old articles when
+    [headroom](../harvest-corpus.md#selection-and-replacement) is above 0.
+
+  A run whose update did not complete draws a dashed baseline mark. In `By run`
+  the other runs of the selected day fade.
+- **Article age:** one range candle per UTC day for the articles held after that
+  day's last run: whiskers from youngest to oldest, a body from the 25th to the
+  75th percentile and a line at the median, in days since each joined. A dashed
+  line marks the residence target. Days without recorded ages stay empty. It is
+  always by day and keeps its own selection.
+
+All run bars in a window share one width, set by the busiest day.
 
 The switch does not change the ledger query. The browser uses the shared
 `projectRunDaySeries` utility to group the same receipts on the UTC calendar.
@@ -98,21 +107,72 @@ Each panel supplies its own daily summary rules, such as summing new admissions
 but keeping the last verified storage count. The cadence band keeps one block
 per run in either mode.
 
-Hovering, clicking, or stepping with the keyboard moves one synchronized green
-selection band (`--console-selected`) and vertical guide across all four charts
-together, updating each band's standing readout, the thermal meter, and the
-console's single hover tooltip. Every band's readout uses **`SteadySlot`** (a
-dedicated fixed-height pin/heading row holding `PinChip` plus
-`lockReadoutHeight` on the readout line) so pinning or stepping produces zero
-vertical layout shift on Band 2 and below. Null remains unknown; a verified zero remains
-zero. An absent ledger is no receipt, not an empty corpus. Partial coverage or
-a failed refresh preserves dated confirmed readings within the bounded read and
-explicitly states they are not current totals. Retry remains part of the
-route's shared retry.
+Hovering, clicking, or stepping with the keyboard on the cadence or intake chart
+moves one synchronized green selection band (`--console-selected`) and vertical
+guide across both together, updating the headline, each band's standing
+readout, and the console's single hover tooltip. Every band's readout uses
+**`SteadySlot`** (a dedicated
+fixed-height pin/heading row holding `PinChip` plus `lockReadoutHeight` on the
+readout line) so pinning or stepping produces zero vertical layout shift on
+Band 2 and below. Null remains unknown; a verified zero remains zero. An absent
+ledger is no receipt, not an empty corpus. Partial coverage or a failed refresh
+preserves dated confirmed readings within the bounded read and explicitly states
+they are not current totals. Retry remains part of the route's shared retry.
+
+## Ledger storage and compaction coverage
+
+The Gardener tab leads with the Gardener panel, then Ledger storage, then Top
+ledgers, each full width. Sizes come from `stored_bytes`, which each compaction
+and the `traces` and `digest-fragments` tasks record on their rows in the
+`gardener` ledger
+([the record](idhazh-gardener.md#the-record)), so sizes start on the first wake
+that records them; coverage and ledger counts use rows already recorded. The
+knobs are the `ledger_*` entries of `config/console/operations.json`, and growth
+takes its colour from the `ledger_growth` polarity: growth is bad, shrinking is
+good. The largest ledgers take the five segment colours in size order, and a
+ledger keeps its colour in both ledger panels.
+
+- **Ledger storage (`ledger-storage`):** one stack a day, in bytes or as a share
+  of the day, over every ledger the Gardener compacts, plus `traces` and
+  `digest-fragments`, sized as the files their window keeps. Test-run copies of
+  ledgers share one row, test runs, which is not counted as a ledger.
+  `topic-tree-view` has no recorded size. Only the `ledger_stack_series` largest
+  ledgers are stacked; the key counts the rest as Other. Two headline figures,
+  each with its change on the day before: the day's total (marked partial when a
+  ledger that reported earlier is missing) and the share of it the stacked
+  ledgers hold.
+- **Top ledgers (`ledger-ranking`):** a pill for each of the top
+  `ledger_top_shown` ledgers by percent growth over the window, or by size, with
+  its size, growth and whether it is compacted, and one line per ledger over the
+  window's days: percent change since its first reading, or size on a log axis,
+  because sizes differ by orders of magnitude. A triangle
+  marks a day whose growth is more than `ledger_deviation_sd` sample standard
+  deviations above (up) or below (down) that ledger's average daily growth in the
+  window, once it has `ledger_deviation_min_changes` days of growth. The growth
+  ranking leaves out ledgers under `ledger_growth_min_bytes`. A button lists
+  every ledger.
+
+A day with no reading is a gap, never a zero. A ledger with no recorded size
+does not appear in these panels.
+
+### Compaction coverage
+
+Two cards in the Gardener panel, each with a daily line: the share of all
+registered ledgers that are compacted, and their number, counted from the day
+each ledger family was onboarded. The share reads the newest packed day from
+every ledger's compact indexes and the latest compaction row. A ledger is not
+compacted when that day is older than `ledger_behind_after_days`, when its last
+compaction failed or was deferred, or when its index cannot be read; one with
+nothing packed yet counts as compacted. Ledgers kept as one file a day or as a
+folder are never compacted, so they always count against the share; each says
+whether its cleanup task (the task with the ledger's name) deletes old files,
+only rehearses, or does not exist. Every ledger that is not compacted is listed
+under the cards. With no packed day for any ledger the card says no compacted
+data could be read, rather than showing a share.
 
 ## Horizontal tabs, route readiness, and active-tab-only reads
 
-Operations groups its five configured panels into four horizontal underline tabs
+Operations groups its configured panels into five horizontal underline tabs
 (`RouteTabs.svelte`, rendered as clean full-path links with `14px` icons under
 `/console/operations/[[tab]]/`, backed by static fallback entry documents for
 each tab so direct loads and reloads return HTTP `200` on GitHub Pages):
@@ -120,7 +180,8 @@ each tab so direct loads and reloads return HTTP `200` on GitHub Pages):
 - `/console/operations/publication/` (**Pages & Live**, default for `/console/operations/`, icon `zap`): `pages-publication` and `live-telemetry`.
 - `/console/operations/corpus/` (**Corpus**, icon `layers`): `corpus-harvester`.
 - `/console/operations/council/` (**Council**, icon `council`): `council-runs`.
-- `/console/operations/gardener/` (**Gardener**, icon `gardener-compact`): `gardener-activity`.
+- `/console/operations/gardener/` (**Gardener**, icon `gardener-compact`): `gardener-activity`, `ledger-storage` and `ledger-ranking`.
+- `/console/operations/thinkle/` (**Thinkle**, icon `lab`): `thinkle`.
 
 Direct links such as `/console/operations/gardener/` open straight on that tab,
 legacy `?tab=<id>` bookmarks redirect cleanly to the corresponding full path,
@@ -195,17 +256,25 @@ workflow that writes no task records cannot be counted from this ledger.
 
 The header puts the pin, loading status, Query and Refresh beside the title.
 Refresh rereads the task ledger; archive footer checks remain independent.
-The summary strip (`GardenerActivity.svelte`) separates:
+The summary row (`GardenerActivity.svelte`) holds four cards, two to a row on
+narrower screens:
 
-1. **Tasks finished:** Active tasks finished (`exhausted / live`) across the reported attempts on the inspected UTC day, reporting shard slots, and the day-over-day completion delta.
-2. **Clean daily runs:** Share of readable days where each reported attempt has all configured shard reports and every active task finished cleanly, alongside partial, failed/missing, awaiting, and unread day counts.
-3. **Archive rollups:** Date-only last written dates and covered periods for `Monthly` (single storage cylinder icon) and `Yearly` (double-stacked storage cylinder icon) coarse compaction packs.
+1. **Compacted** and 2. **Ledgers** (`CompactionCoverage.svelte`): see
+   [compaction coverage](#compaction-coverage).
+3. **Daily runs:** Active tasks finished (`exhausted / live`) on the inspected
+   UTC day and the share of readable days that were clean, where each reported
+   attempt has all configured shard reports and every active task finished
+   cleanly. Its line shows the share of tasks finished each day; a day with no
+   run reads zero. Shard slots and day states show on the horizon below.
+4. **Archive runs:** Date-only last written dates and covered periods for `Monthly` (single storage cylinder icon) and `Yearly` (double-stacked storage cylinder icon) coarse compaction packs, and for `Squash` (a swept bin with red lines) the day the [history squash](idhazh-gardener.md) last pushed, with its cadence. The squash date comes from the configured corpus's `squash-main-history.meta.json` when the site is built; the cadence comes from its Gardener declaration.
 
 The UTC horizon (`GardenerHorizon.svelte`) draws one ordered shard matrix per
 reported attempt, oldest to newest within the day. Busy days widen to hold
 their matrices; the chart scrolls sideways without a visible scrollbar
 rather than hiding attempts in long windows. Neutral counts sit under one
-rule beneath the matrices. The coarse rollup track and date axis follow.
+rule beneath the matrices. The rollup track below marks the days with a monthly
+or yearly pack or a history squash, then comes the date axis. A squash day is
+one the stamp names or the Gardener record files a squash row for.
 Every shard cell, legend entry, hover tooltip row (`ChartTooltip.svelte`), and
 receipt item shares one `12x12` vector mark vocabulary (`GardenerMark.svelte`) so
 color never carries meaning alone:
@@ -217,6 +286,7 @@ color never carries meaning alone:
 - **Deferred (`deferred`):** Amber outline square (`operation_deferred`) with a centered solid amber upward triangle (inset clear of the frame) when an upstream prerequisite or unreadable pack blocked progress.
 - **Recovery (`recovered`):** Plum outline square (`operation_recovered`) with a centered solid plum diamond (inset clear of the frame), drawn directly inside the recovering shard's matrix cell as well as the legend, tooltip, and receipt.
 - **Monthly / Yearly rollups (`monthly`, `yearly`):** Single compact storage cylinder vs double-stacked storage cylinder (`operation_written`), verified from coarse Parquet footer metadata without daily per-ledger range reads.
+- **Squash (`squash`):** A bin with three red lines beside it (`operation_failed`), for the day main's history was squashed.
 - **No run (`no-run`, `missing`):** Hollow coral-red outline square (`operation_no_run`) for a missing shard or a covered UTC day with zero reported runs.
 - **Awaiting data (`awaiting`, `outside`):** Hollow neutral grey outline square (`chart_axis`) for the current UTC day before its scheduled wake reports or dates before the ledger began.
 - **Unavailable (`unavailable`):** `135deg` neutral grey hatched square when a needed index or Parquet file could not be read.
@@ -232,5 +302,8 @@ lists scroll inside it instead of moving the content below.
 
 ## See also
 
-- [Harvest corpus API](../../reference/harvest-corpus-api.md) - how corpus runs select articles and report outcomes.
+- [Corpus architecture](../harvest-corpus.md) - why the harvester selects,
+  rotates and publishes as it does.
+- [Harvest corpus API](../../reference/harvest-corpus-api.md) - exact routes,
+  controls and reported outcomes.
 - [Console charts](../../concepts/console-design/how-a-console-chart-gets-its-data.md) - how panels read and display available data.

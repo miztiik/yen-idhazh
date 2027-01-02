@@ -11,6 +11,10 @@
 	import { evidenceOf } from '$lib/console/voices/record';
 	import { useConsoleUtcDay, useWindowChoice } from '$lib/console/window-slot';
 	import GardenerActivity from '$lib/console/operations/GardenerActivity.svelte';
+	import LedgerRankingPanel from '$lib/console/operations/LedgerRankingPanel.svelte';
+	import LedgerStoragePanel from '$lib/console/operations/LedgerStoragePanel.svelte';
+	import type { LedgerStorageRules } from '$lib/console/operations/ledger-storage';
+	import { routeKnobs, routePolarity } from '$lib/console/route-console';
 	import LiveTelemetryPanel from '$lib/console/operations/LiveTelemetryPanel.svelte';
 	import PagesPublicationPanel from '$lib/console/operations/PagesPublicationPanel.svelte';
 	import CorpusRunsPanel from '$lib/console/operations/CorpusRunsPanel.svelte';
@@ -25,12 +29,24 @@
 		resolveOperationsTabFromLocation
 	} from '$lib/console/operations/tabs';
 	import CouncilRunsPanel from '../CouncilRunsPanel.svelte';
+	import ThinkleView from '$lib/console/thinkle/ThinkleView.svelte';
 
 	let { data } = $props();
 	const knobs = consoleKnobs();
 	const route = routeConsole('operations');
 	const { panel_groups } = route;
 	const blockRules = operationsBlockRules(route.knobs);
+	const ledgerKnobs = routeKnobs('operations', ['ledger_behind_after_days', 'ledger_growth_min_bytes', 'ledger_top_shown',
+		'ledger_stack_series', 'ledger_deviation_sd', 'ledger_deviation_min_changes']);
+	const ledgerRules: LedgerStorageRules = {
+		behindAfterDays: ledgerKnobs.ledger_behind_after_days,
+		growthMinBytes: ledgerKnobs.ledger_growth_min_bytes,
+		topShown: ledgerKnobs.ledger_top_shown,
+		stackSeries: ledgerKnobs.ledger_stack_series,
+		deviationSd: ledgerKnobs.ledger_deviation_sd,
+		deviationMinChanges: ledgerKnobs.ledger_deviation_min_changes
+	};
+	const ledgerPolarity = routePolarity('operations', ['ledger_growth']).ledger_growth;
 	const choice = useWindowChoice();
 	const utcDay = useConsoleUtcDay();
 	const days = $derived(choice.days);
@@ -41,8 +57,7 @@
 		OPERATIONS_TABS.map((tab) => ({ ...tab, href: operationsTabHref(tab.id, base) }))
 	);
 	const viewport = $derived.by(() => {
-		const today = utcDay();
-		return today === null ? null : windowOfDays(today, days, knobs.today_anchor);
+		const today = utcDay();		return today === null ? null : windowOfDays(today, days, knobs.today_anchor);
 	});
 	const chart = __OPERATIONS_CHART__;
 	const gardenerConfig = __OPERATIONS_GARDENER__;
@@ -78,6 +93,9 @@
 		}
 		if (activeTab === 'council') {
 			return panelSourceNotes(councilSource, reads.council.answer, reads.council.range);
+		}
+		if (activeTab === 'thinkle') {
+			return panelSourceNotes('Thinkle run records', reads.thinkle.answer, reads.thinkle.range);
 		}
 		return [
 			...panelSourceNotes(gardenerSource, reads.gardener.answer, reads.gardener.range),
@@ -155,9 +173,17 @@
 							<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} partial={councilGaps.length > 0} />
 						{:else if id === 'corpus-harvester'}
 							<CorpusRunsPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.corpus} confirmed={reads.corpusConfirmed} />
+						{:else if id === 'ledger-storage'}
+							<LedgerStoragePanel {viewport} reading={reads.gardener} {knobs} {chart} rules={ledgerRules} polarity={ledgerPolarity} />
+						{:else if id === 'ledger-ranking'}
+							<LedgerRankingPanel {viewport} today={utcDay()} reading={reads.gardener} packing={reads.packing} {knobs} {chart}
+								rules={ledgerRules} polarity={ledgerPolarity} />
 						{:else if id === 'gardener-activity'}
-							<GardenerActivity {viewport} {days} {knobs} {chart} {gardenerConfig} tracks={reads.tracks} reading={reads.gardener}
+							<GardenerActivity {viewport} today={utcDay()} {days} {knobs} {chart} {gardenerConfig} tracks={reads.tracks}
+								reading={reads.gardener} packing={reads.packing} {ledgerRules}
 								retryingPacks={reads.retryingPacks} onRetryPacks={reads.retryPacks} />
+						{:else if id === 'thinkle'}
+							<ThinkleView {viewport} reading={reads.thinkle} />
 						{/if}
 					{/each}
 				</PanelGroup>

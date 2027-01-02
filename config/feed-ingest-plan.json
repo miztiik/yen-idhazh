@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-26",
+  "version": "2027-01-01",
   "response": {
     "include_selected_urls": false
   },
@@ -118,6 +118,7 @@
   },
   "curate_articles": {
     "article_limit": 100,
+    "min_selection_score": 0.3,
     "global_age_ceiling_hours": 36,
     "diversity": {
       "lambda_domain": 0.04,

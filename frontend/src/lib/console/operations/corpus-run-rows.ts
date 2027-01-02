@@ -1,8 +1,7 @@
-/** Which harvest receipts confirm stored articles and replacements in a named UTC month? */
+/** Which harvest receipts are valid, and how are their outcomes, counts and times named? */
 import { statusBlockStyle, type StatusBlockStyle } from '../../charts/d3/status-block-style';
-import type { TimeWindow } from '../../charts/viewport';
 import { isDay, type Row } from '../../data/slice-shapes';
-import { dayMonth, MONTHS } from '../../format';
+import { dayMonth } from '../../format';
 import { numberOf } from '../voices/record';
 
 export const corpusOutcomeLabels = {
@@ -32,6 +31,9 @@ export const corpusCountLabels = {
 	quality_rejected_items: 'Quality rejections', truncated_candidates: 'Eligible articles already truncated'
 } as const;
 
+/** Days since the held articles joined, youngest to oldest. */
+export const corpusAgeColumns = ['age_days_min', 'age_days_p25', 'age_days_median', 'age_days_p75', 'age_days_max'] as const;
+
 export type CorpusBucket = 'updated' | 'unchanged' | 'contended' | 'failed';
 
 export const corpusBucketStyle = {
@@ -53,6 +55,12 @@ export function corpusCount(value: Row[string] | undefined): number | null {
 	return found !== null && Number.isSafeInteger(found) && found >= 0 ? found : null;
 }
 
+/** Sum one count column over receipts; null when none of them reported it. */
+export function sumCorpusCounts(runs: readonly Row[], column: string): number | null {
+	const counts = runs.map((run) => corpusCount(run[column])).filter((count): count is number => count !== null);
+	return counts.length === 0 ? null : counts.reduce((sum, count) => sum + count, 0);
+}
+
 export function parseCorpusRuns(rows: readonly Row[]) {
 	const runs: Row[] = [];
 	let ignored = 0;
@@ -70,7 +78,8 @@ export function parseCorpusRuns(rows: readonly Row[]) {
 			(row.capacity_rows != null && corpusCount(row.capacity_rows) === 0) ||
 			[row.rows_before, row.rows_after, row.stored_bytes, row.capacity_rows, row.month_target_rows, row.month_replaced_after,
 				...Object.keys(corpusCountLabels).map((key) => row[key])]
-				.some((value) => value != null && corpusCount(value) === null)) {
+				.some((value) => value != null && corpusCount(value) === null) ||
+			corpusAgeColumns.some((key) => row[key] != null && !((numberOf(row[key]) ?? -1) >= 0))) {
 			ignored++;
 			continue;
 		}
@@ -79,26 +88,6 @@ export function parseCorpusRuns(rows: readonly Row[]) {
 	runs.sort((a, b) => String(a.observed_at_utc).localeCompare(String(b.observed_at_utc)) ||
 		String(a.run_id).localeCompare(String(b.run_id)) || Number(a.attempt) - Number(b.attempt));
 	return { runs, ignored };
-}
-
-export function corpusProgress(runs: readonly Row[], viewport: TimeWindow) {
-	const available = runs.filter((run) => String(run.date) <= viewport.end);
-	const visible = available.filter((run) => String(run.date) >= viewport.start);
-	const latest = visible.at(-1) ?? null;
-	const stored = available.findLast((run) => corpusCount(run.rows_after) !== null) ?? null;
-	const month = viewport.end.slice(0, 7);
-	const monthly = available.filter((run) => run.rotation_month === month &&
-		corpusCount(run.month_replaced_after) !== null && corpusCount(run.month_target_rows) !== null);
-	const progress = monthly.reduce<Row | null>((best, run) => best === null ||
-		Number(run.month_replaced_after) >= Number(best.month_replaced_after) ? run : best, null);
-	const previousMonth = available.findLast((run) => typeof run.rotation_month === 'string' &&
-		run.rotation_month < month && corpusCount(run.month_replaced_after) !== null &&
-		corpusCount(run.month_target_rows) !== null) ?? null;
-	const previous = available.filter((run) => previousMonth !== null && run.rotation_month === previousMonth.rotation_month &&
-		corpusCount(run.month_replaced_after) !== null && corpusCount(run.month_target_rows) !== null)
-		.reduce<Row | null>((best, run) => best === null ||
-			Number(run.month_replaced_after) >= Number(best.month_replaced_after) ? run : best, null);
-	return { latest, stored, month, progress, previous, visible: [...visible].reverse() };
 }
 
 /** Return the next scheduled UTC harvest slot strictly after `clockMs`, or null when unconfigured. */
@@ -116,21 +105,6 @@ export function nextScheduledSlot(clockMs: number, slotsMin: readonly number[]):
 	const hh = String(Math.floor(slotMin / 60)).padStart(2, '0');
 	const mm = String(slotMin % 60).padStart(2, '0');
 	return `${dayMonth(targetDate.toISOString().slice(0, 10))} ${hh}:${mm} UTC`;
-}
-
-/** Format the 1st of the following UTC month at 00:00 UTC. */
-export function nextMonthReset(ym: string): string {
-	const [year, month] = ym.split('-').map(Number);
-	if (!year || !month) return '';
-	const next = new Date(Date.UTC(year, month, 1));
-	return `${dayMonth(next.toISOString().slice(0, 10))} 00:00 UTC`;
-}
-
-/** Short UTC month-year heading like "Dec 2026". */
-export function monthNameUtc(ym: string): string {
-	const [year, month] = ym.split('-').map(Number);
-	if (!year || !month || month < 1 || month > 12) return ym;
-	return `${MONTHS[month - 1]!.slice(0, 3)} ${year}`;
 }
 
 /** Human-readable stored byte size. */

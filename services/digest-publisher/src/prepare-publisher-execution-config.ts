@@ -16,7 +16,7 @@ const processPaths = [
 const paths = [
   ...processPaths, "config/ledgers.json", "config/sources.json", "config/appearance.json",
   "config/taxonomy.json", "config/watchlist.json", "config/data-delivery.json",
-  "config/model-guardrails-canaries.json",
+  "config/judges/model-guardrails/alarm-canaries.json", "config/judges/model-guardrails/model-selection-canaries.json",
   "config/digest-publisher-console.json", "config/feed-ingest-plan.json",
   "config/gardener/compact-story-clusters.json", "config/gardener/config/idhazh_gardener.json",
 ] as const;

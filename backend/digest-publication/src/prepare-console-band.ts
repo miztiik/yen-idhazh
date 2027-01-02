@@ -4,8 +4,9 @@ import { composeConsoleBand, type ConsoleBandInputs } from "./console-band-compo
 import { readConsoleBandFeedHistory } from "./console-band-read-feed-history";
 import { readConsoleBandHostEvidence } from "./read-console-band-host-evidence";
 import { readConsoleCheckerHistory } from "./read-console-checker-history";
+import { readConsoleDayCounts } from "./read-console-day-counts";
 import { readConsoleManifestHistory } from "./read-console-manifest-history";
-import { readDayMetricsLedger } from "./read-day-metrics-ledger";
+import { readDayLedgerRows } from "./read-day-ledger-rows";
 import { serializeConsoleBand } from "./serialize-console-band";
 
 type Settings = Pick<ConsoleBandInputs,
@@ -26,13 +27,11 @@ export async function prepareConsoleBand(input: {
   compaction: Pick<ConsoleBandInputs, "compactionLagDays" | "rowsUncompacted" | "coversThrough">;
 }) {
   const { digestRoot, stateRoot, configRoot, settings } = input;
-  const history = await readConsoleManifestHistory({
-    digestRoot, stateRoot, configRoot, today: input.today, windowDays: settings.windowDays,
-  });
+  const history = await readConsoleManifestHistory({ digestRoot, today: input.today, windowDays: settings.windowDays });
   const hostFirst = new Date(`${history.first}T00:00:00Z`);
   hostFirst.setUTCDate(hostFirst.getUTCDate() - 1);
   const newest = history.manifests.at(-1);
-  const [checker, feed, host, health] = await Promise.all([
+  const [checker, feed, host, health, counts] = await Promise.all([
     readConsoleCheckerHistory({ stateRoot, configRoot, anchor: history.anchor, windowDays: settings.windowDays }),
     readConsoleBandFeedHistory({
       stateRoot, configRoot, windowDays: settings.windowDays,
@@ -42,7 +41,8 @@ export async function prepareConsoleBand(input: {
       stateRoot, configRoot, days: daysAscending(hostFirst.toISOString().slice(0, 10), history.anchor),
     }),
     newest === undefined ? Promise.resolve(null)
-      : readDayMetricsLedger({ stateRoot, configRoot, date: newest.date, ledger: "item-health" }),
+      : readDayLedgerRows({ stateRoot, configRoot, date: newest.date, ledger: "item-health" }),
+    readConsoleDayCounts({ digestRoot, dates: history.manifests.map(manifest => manifest.date) }),
   ]);
   const band = composeConsoleBand({
     ...settings, ...input.compaction,
@@ -50,7 +50,8 @@ export async function prepareConsoleBand(input: {
     anchor: history.anchor,
     first: history.first,
     manifests: history.manifests,
-    metrics: history.metrics,
+    published: counts.published,
+    readInPart: counts.readInPart,
     predecessorInputs: history.predecessorInputs,
     checkerVersions: checker.versions,
     feeds: feed.rows,

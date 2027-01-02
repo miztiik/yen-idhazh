@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2027-01-01
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -13,9 +13,10 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, the [Gardener planner's own job](../how-to/run-the-gates.md#independent-typescript-packages-and-services), and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
-| `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh`, `Place new stories` or `CI` on `main`; finished `Small model tests` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
+| `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh`, `Place new stories`, `Thinkle` or `CI` on `main`; finished `Small model tests` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
-| `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
+| `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication`, `Thinkle` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
+| `thinkle.yml` | `Thinkle` | Daily `30 13 * * *` UTC; manual dispatch, with a named day | `state/raw/thinkle-runs/`, `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows; `frontend/public/lab/thinkle/` when a thinkle passes; [how it works](../architecture/publishing/thinkle.md) |
 | `track-topics.yml` | `Track topics` | Daily `30 23 * * *` UTC; manual dispatch | Topic map and report artifacts; `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows |
 | `place-stories.yml` | `Place new stories` | `workflow_run` on `Content refresh` on `main`, unless cancelled or skipped; manual dispatch | The next topic state snapshot; `frontend/public/topics/hot-stories.json`; `placement-decisions` artifact; `state/raw/host-fingerprint/`, `state/raw/task-performance/` and `state/raw/topic-metrics/` rows |
 | `backfill.yml` | `Vector backfill` | none | Repair closed days' vectors |
@@ -23,7 +24,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `digest-work.yml` | `Digest Work` | none | Run one sealed Plan and index that Work attempt without Git delivery |
 | `digest-recovery.yml` | `Digest assembly recovery` | none | Check or publish retained work or an explicit independent handoff |
 | `idhazh-pipeline-tests.yaml` | `Pipeline tests` | none | Check a model with real articles |
-| `feed-ingest-plan-test.yml` | `Feed ingest plan test` | none | Run the real planner HTTP API and publish its completed planner and host metadata |
+| `feed-ingest-plan-test.yml` | `Feed ingest plan test` | none | Run the real planner HTTP API and keep its planner and host records in the run artifact, without Git delivery |
 | `summary-eval-tests.yml` | `summary-eval-tests` | none | Generate natively with one declared model, stop it, score the saved answer through independent HHEM and UniEval APIs with optional independent-reference relevance, and report applicable work and machine/server outcomes without Git delivery |
 | `ner-tests.yml` | `spaCy text analysis results` | none | Report native spaCy results for one source at an immutable commit |
 | `curious-chat-eval.yml` | `curious-chat-eval` | none | Answer [the chat's case set](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) with each ladder step (GPU steps on a Mac GPU, the CPU step on a CPU), grade with the faithfulness scorer and a judge model, and report each share beside its limit; a missed limit fails nothing; no Git delivery |
@@ -232,8 +233,9 @@ and supervises its story services and optional search encoder. It runs the
 real named-day and built-site checks before delivery. On confirmed publish,
 the caller imports the exact observed tip without moving the checkout's HEAD
 or index; the job then runs the ordinary build and bundle gate. This command
-and retained recovery need no Python setup. The current command tries
-[corpus preparation](harvest-corpus-api.md) before starting the Publisher.
+and retained recovery need no Python setup. The separate
+[corpus job](harvest-corpus-api.md) reads the planner's saved articles and
+publishes without Work or assembly.
 The separate [review utility](../concepts/evaluation.md#how-a-reviewer-gets-the-tree)
 runs after the build and bundle gate, cannot change the digests, and uploads
 only private artifacts. Neither optional operation can gate publication.
@@ -268,7 +270,11 @@ from failed checks, cancellation and delivery. Failed workers may have missing
 outputs; completed sibling outputs remain, and the normal census records
 unfinished items honestly. A source run whose artifacts expired, or that ran
 before the planner uploaded its file, cannot be completed this way; the items
-artifacts keep 7 days, so that is the window.
+artifacts keep 7 days, so that is the window. A day that already holds stories
+has a shorter one: recovery needs every one of that day's run fragments, which
+the Gardener deletes after the
+[`digest-fragments` window](../concepts/config/idhazh-gardener.md), so an older
+day is refused and nothing published changes.
 
 Retained recovery also takes each shard's `work-receipts-N` archive from the
 same attempt and lands its Work evidence before it publishes, so a landing that
@@ -347,8 +353,8 @@ nor a mismatched handoff delivers telemetry. See
 `feed-ingest-plan-test.yml` calls both real HTTP services on its own runner.
 The host service uses committed telemetry, placement and task-selected copy
 controls. It returns one completed raw host Parquet file, or an explicit
-disabled result. The caller validates it and combines it with the current
-planner metadata for the [bounded commit adapter](../architecture/publishing/committing.md#design-rationale).
+disabled result. The caller validates it and keeps it with the current
+planner metadata in the run artifact; the workflow commits nothing.
 No raw-day or host index is written, and there is no remote host service or
 direct collector call. The workflow records a host fingerprint but does not
 profile live planner CPU or RAM.
@@ -360,23 +366,16 @@ The workflow resolves an isolated effective config before article collection
 and records the same settings in its policy report. These source-based
 budgets do not claim article-quality verdicts.
 
-Three tasks close the collection: commit all verified ledgers and write the
-report, upload one prepared run artifact, then check completion and clean up.
-Finalization owns a separate supervised safe-persist HTTP child and sends its
-completed metadata to the existing adapter and Git engine. It does not depend
-on the stopped collection listener.
-Publication may retain completed diagnostics after planner failure; it never
-changes the failed result. The artifact contains selected full text for the
-next summarizer, the report and delivery receipt, plus exact uncommitted
-metadata only when Git delivery was not confirmed. Ledger rows remain
-body-free and go to their normal Git locations, not to an archive in Git.
+Two tasks close the collection: write the report and upload one prepared run
+artifact, then check the run's output. Publication of completed diagnostics
+after planner failure never changes the failed result. The artifact contains
+selected full text for the next summarizer, the report and the exact planner
+metadata. Ledger rows remain body-free.
 The Markdown summary shows the host fingerprint first, with L3 cache and total
-RAM capacity displayed in MiB. The Git delivery receipt stays in the separate
-`delivery-result.json` artifact.
-Failed finalization or upload leaves temporary output untouched. Independent
-host-probe checks remain in CI and are not part of this manual workflow.
-The [manual workflow guide](../how-to/run-feed-ingest-plan-test.md#saved-output-and-failures)
-defines the artifact layout and cleanup conditions.
+RAM capacity displayed in MiB.
+Independent host-probe checks remain in CI and are not part of this manual
+workflow. The [manual workflow guide](../how-to/run-feed-ingest-plan-test.md#saved-output-and-failures)
+defines the artifact layout.
 See [host metrics](host-metrics.md) for the fingerprint and its unavailable reasons.
 
 ## Manual text analysis

@@ -620,6 +620,7 @@ class AppearanceConfig(Contract):
                 "lead_multi_outlet_weight, lead_rank_weight and lead_shared_subject_weight "
                 "are discarded from files dated through 2026-12-28; "
                 "absent digest.story_board and its knobs use declared defaults; "
+                "absent digest.offline_isolate_pages isolates pages; "
                 "absent console.show_panel_query shows the panel query button; "
                 "absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, published count, chart-type proposal, "
@@ -638,6 +639,11 @@ class AppearanceConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-31",
+            change="Add digest.offline_isolate_pages.",
+            why="Older appearance files isolate pages, so they may use more than one core.",
+        ),
         ChangelogEntry(
             version="2026-12-28",
             change=(

@@ -5,7 +5,7 @@
 	import { AXIS_LABEL_GAP_PX, chartWidth, labelWidth, MARGIN, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import type { HoverReadout } from '$lib/charts/readout-hover';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import { shortDate } from '$lib/format';
 	import type { TimeWindow } from '$lib/charts/viewport';
@@ -152,12 +152,12 @@
 	<section class="cuts" aria-label={label}>
 		<div class="cut-heading">
 			<h4>{label}</h4>
-			<ChartMethod label="How to read article cuts">
+			<ExplainTip label="How to read article cuts">
 				{#snippet children(_close)}
 					<p>Bars count article inputs trimmed before summarizing. Colors follow the top five feeds by cuts
 						and stay fixed within this UTC window. Cuts from other feeds are counted separately.</p>
 				{/snippet}
-			</ChartMethod>
+			</ExplainTip>
 		</div>
 		{#each lowerNotes as note}<p data-record-note>{note}</p>{/each}
 		<DateSeries geometry={plots.stacked} empty={drawing(cutAnswer, 'No measured extraction cuts recorded.')}

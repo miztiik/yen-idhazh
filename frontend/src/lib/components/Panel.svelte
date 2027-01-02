@@ -6,7 +6,7 @@
 	import HorizonBeam from '$lib/components/HorizonBeam.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
 	import PanelActions from '$lib/components/PanelActions.svelte';
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
+	import ExplainTip from '$lib/components/ExplainTip.svelte';
 	import { providePanelControlSource, usePanelControls, type PanelControls } from '$lib/console/panel-controls';
 	import { panelHorizonActive } from '$lib/console/waiting';
 
@@ -183,9 +183,9 @@
 					{@render headingText()}
 					{@render titleHelp?.()}
 					{#if help.length}
-						<ChartMethod label={`About ${title}`}>
+						<ExplainTip label={`About ${title}`}>
 							{#snippet children()}{#each help as line (line)}<p>{line}</p>{/each}{/snippet}
-						</ChartMethod>
+						</ExplainTip>
 					{/if}
 				</div>
 			{:else}
@@ -484,6 +484,7 @@
 			flex: 1 0 100%;
 			flex-wrap: nowrap;
 			align-items: flex-start;
+			justify-content: flex-start;
 		}
 
 		.panel-tools .panel-action-group {
@@ -495,6 +496,8 @@
 			flex: 1 0 100%;
 			flex-wrap: nowrap;
 			align-items: flex-start;
+			justify-content: flex-start;
+			margin-inline-start: 0;
 			margin-block: 0;
 		}
 

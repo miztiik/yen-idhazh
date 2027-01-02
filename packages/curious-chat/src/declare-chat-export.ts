@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { QuestionKind } from "./classify-question";
 import { SENTENCE_FLAGS, TimingsSchema, TurnTraceSchema } from "./declare-turn-trace";
 
-export const CHAT_EXPORT_VERSION = "2026-12-29";
+export const CHAT_EXPORT_VERSION = "2026-12-31";
 export const CHAT_EXPORT_CHANGELOG = [{
   version: "2026-12-26",
   change: "Declare the export: app build, model and device, load attempts, and each turn with its stories, "
@@ -64,6 +64,22 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Add the trace's follow_ups: the model's reply, the questions offered and those left out; a file written "
     + "without it reads with null.",
   why: "A saved file shows why a next question was or was not offered.",
+}, {
+  version: "2026-12-30",
+  change: "Add app_commit and device.gpu; each trace's retrieval splits, check, queued and helper-load times and "
+    + "thrown-away first_try; the relevancy and next-question calls' timings and every timing's token gaps; each "
+    + "sentence's evidence passages and disputing stories; the stopped outcome; older files read the fields as null "
+    + "or empty.",
+  why: "A saved file names the code and GPU that wrote it, shows where the time went, and why each verdict fell.",
+}, {
+  version: "2026-12-31",
+  change: "Add each trace's hidden_ms; older files read it as null.",
+  why: "A turn that took hours while the screen was locked reads apart from one that was slow to compute.",
+}, {
+  version: "2026-12-31",
+  change: "Add the processor threads of the answering model and of each trace's helper models; older files read "
+    + "them as null.",
+  why: "A saved file shows how many cores a slow step used.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -77,6 +93,8 @@ export const ExportedModelSchema = z.strictObject({
     .describe("The model commit whose files were downloaded; null when the host did not name it."),
   dtype: z.string(),
   device: z.enum(["webgpu", "wasm"]),
+  threads: z.int().positive().nullable().default(null)
+    .describe("Processor threads its runtime started; null in an older file."),
 });
 export type ExportedModel = z.infer<typeof ExportedModelSchema>;
 
@@ -86,6 +104,8 @@ export const DeviceReportSchema = z.strictObject({
   webgpu: z.boolean(),
   shader_f16: z.boolean(),
   max_binding_bytes: Count.describe("The largest buffer the GPU binds at once; 0 without WebGPU."),
+  gpu: z.strictObject({ vendor: z.string(), architecture: z.string() }).nullable().default(null)
+    .describe("The GPU adapter as the browser names it, empty where it says nothing; null without WebGPU."),
 });
 export type DeviceReport = z.infer<typeof DeviceReportSchema>;
 
@@ -109,8 +129,9 @@ export const ExportedTurnSchema = z.strictObject({
   memory_answer: z.string().nullable().describe("A model-memory answer kept by older files; always null now."),
   flags: z.array(z.enum(SENTENCE_FLAGS)),
   timings: TimingsSchema.describe("What the answer's call cost; the rewrite's is in the trace."),
-  total_ms: Ms.nullable().default(null)
-    .describe("From the question to its checked answer, the model's download and load apart; null without one."),
+  total_ms: Ms.nullable().default(null).describe(
+    "From the question to its shown answer, the wait for the previous answer's check and the helper models' load "
+    + "included, the chat model's download and load apart; null without one."),
   feedback: z.strictObject({
     thumb: z.enum(["up", "down"]),
     reason: z.enum(["wrong", "not_in_stories", "missed_something", "too_slow"]).nullable(),
@@ -123,8 +144,11 @@ export const ExportedTurnSchema = z.strictObject({
 export type ExportedTurn = z.infer<typeof ExportedTurnSchema>;
 
 export const ChatExportSchema = z.strictObject({
-  version: z.enum(["2026-12-26", "2026-12-28", CHAT_EXPORT_VERSION]),
+  // Every version the changelog names stays readable.
+  version: z.literal(CHAT_EXPORT_CHANGELOG.map(entry => entry.version)),
   app_build: z.string(),
+  app_commit: z.string().regex(/^[0-9a-f]{40}$/).nullable().default(null)
+    .describe("The commit the site was built from; null when unknown."),
   model: ExportedModelSchema.nullable().describe("The model held when the file was saved; null when none was."),
   device: DeviceReportSchema,
   load_attempts: z.array(LoadAttemptSchema),

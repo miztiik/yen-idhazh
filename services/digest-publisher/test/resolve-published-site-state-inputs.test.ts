@@ -41,12 +41,12 @@ test("reads only confirmed indexes and keeps the served and centered prerender w
     git(repository, "remote", "add", "origin", remote);
     await write("config/ledgers.json", {
       families: [
-        "day-metrics", "feed-health-state", "item-health", "summary-quality-evals", "visual-design-attempts", "task-performance",
+        "feed-health-state", "item-health", "summary-quality-evals", "visual-design-attempts", "task-performance",
       ].map(name => ({
         name, lifecycle_status: "active", description: `The ${name} fixture`, onboarded: "2026-01-01",
         ledgers: [{
-          name, grain: name === "day-metrics" ? "day" : "raw-and-compact", prefix: [name],
-          publish_to_data_explorer: name === "task-performance", suffix: name === "day-metrics" ? ".json" : null,
+          name, grain: "raw-and-compact", prefix: [name],
+          publish_to_data_explorer: name === "task-performance", suffix: null,
         }],
       })),
     });
@@ -92,9 +92,6 @@ test("reads only confirmed indexes and keeps the served and centered prerender w
       "state/compact/task-performance/daily/2026/03/01.parquet",
       "state/compact/task-performance/monthly/2026/02.parquet",
       "state/compact/visual-design-attempts/daily/2026/03/03.parquet",
-    ]);
-    expect(paths.filter(path => path.startsWith("state/day-metrics/"))).toEqual([
-      "state/day-metrics/2026/03/01.json", "state/day-metrics/2026/03/02.json", "state/day-metrics/2026/03/03.json",
     ]);
     expect(paths).toContain("state/compact/task-performance/index/yearly.json");
     expect(paths.some(path => path.startsWith("state/raw/"))).toBe(false);

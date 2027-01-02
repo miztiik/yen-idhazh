@@ -137,8 +137,8 @@ test("actual parse failures write and package metadata under one validated gener
     if (outputs.raw_document_contents === undefined) throw new Error("Failed parse metadata was not packaged");
     expect(await readFile(join(packaging, outputs.raw_document_contents!), "utf8")).toBe(text);
     const finish = {
-      root: fixture.directory, temporaryRoot: packaging, runNumber: fetched.run_id.slice(11),
-      runId: fetched.run_id, attempt: 3, gitSha: fixture.runtime.git_sha, job: "isolated-plan",
+      runNumber: fetched.run_id.slice(11),
+      runId: fetched.run_id, attempt: 3, gitSha: fixture.runtime.git_sha,
       collectionOutcome: "failure", planningComplete: "false", finalizationOutcome: "failure",
       uploadOutcome: "success", artifactId: "123", dumpRawDocumentContents: true,
       rawDocumentContents: outputs.raw_document_contents, rawUploadOutcome: "failure",

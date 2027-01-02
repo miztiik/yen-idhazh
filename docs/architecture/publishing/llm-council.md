@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-02
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -118,7 +118,7 @@ Content Similarity's worker scores only the named prepared draw. It
 reads both orders and the known-answer pairs with the admitted model and
 returns the existing verdict and instrument CSV files with measured receipts.
 It sends typed completion requests with a configured reasoning budget and
-a strict JSON response schema containing only a YES, NO or UNCLEAR verdict.
+a strict JSON response schema: a YES or NO verdict and then a short reason.
 The server handles template rendering and thought closure; the caller checks
 normal finish and the exact answer object.
 Closing-token proofs and native first-token diagnostics are retired. Historical
@@ -456,13 +456,13 @@ A new judge lands paused with its file and package. Activation changes its
 committed declaration, not the router or registration. No named-decision test
 enforces the change; the configuration and its history record it.
 
-For example, `summary-fidelity-judge` can be registered after its package lands:
+For example, `example-judge` can be registered after its package lands:
 
 ```json
-{"judge_names": ["content-similarity-judge", "summary-fidelity-judge"]}
+{"judge_names": ["content-similarity-judge", "example-judge"]}
 ```
 
-Its own `config/judges/summary-fidelity-judge.json` moves through these edits:
+Its own `config/judges/example-judge.json` moves through these edits:
 
 ```text
 {"lifecycle_status": "paused", "runs_model": false}
@@ -817,6 +817,8 @@ The Council caller owns selection, runner evidence and delivery. The compiled
 judge capabilities own the meaning of their inputs and rows. The venue's
 retained record names the judge by slug without including judge-specific
 metrics; publication still validates the actual row family and writer.
+The caller takes the venue's file helpers - named slots, bounded reads and byte
+proofs - from `services/serve-pipeline-apis`, never through a judge's package.
 
 Four layers - three of them the council's and one the tenant's - and which one a
 reading belongs to is decided by what the reading is ABOUT, never by what

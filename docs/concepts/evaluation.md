@@ -1,8 +1,8 @@
 # Evaluation
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2026-12-30
 
-How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
+How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`. For a plain-English version, see the interactive page [how a summary is checked](summaries/check-a-summary.html).
 
 **It is one of three, and a person arrives holding one question of the three:**
 
@@ -27,7 +27,13 @@ unchanged item was skipped - nothing skips.
 Sampling is a different thing entirely, and it is not done - see the rationale
 below.
 
-The failure this guards against is not dramatic. It is a slow one: extraction quietly breaks on a site redesign, summaries start describing navigation chrome, and every score stays healthy because the summary is perfectly faithful to the garbage it was given.
+The failure this score does not catch is a slow one: extraction can break on a
+site redesign, summaries can describe navigation chrome, and every faithfulness
+score can stay healthy because the summary is faithful to the bad text it was
+given. HHEM checks support in the text the summarizer saw; it does not prove
+that text is a meaningful extraction of the page. Source health and structural
+extraction checks are separate controls, and a semantic extraction-rot
+measurement remains unimplemented.
 
 ## Faithfulness, scored twice
 
@@ -409,6 +415,13 @@ identity, planned counts, failed items and verticals must still match.
 
 ## Design rationale
 
+**Long-article scoring is a geometry decision.** A score taken from one
+truncated or retained window is not a score of the whole article. Fine-grained
+checks should bind each unit of the summary to the relevant source window, then
+aggregate those checks explicitly. This is why the production scorer's retained
+window geometry and score loss are documented beside the faithfulness result
+rather than hidden in one scalar.
+
 **Fresh confidence and historical decisions are different facts.** One shared
 verdict grades HHEM alone for newly written bands. An old score row can supply
 its raw HHEM for fresh publication, but an old published item cannot. Reader
@@ -418,16 +431,15 @@ their recorded decisions during replay, while all unchanged-content and
 identity checks remain in force.
 
 **Digest no longer computes adjacent-sentence coherence.** Historical eval
-cells and day aggregates are discarded by name when read; see the
+cells are discarded by name when read; see the
 [summary-metrics rationale](summary-metrics.md#design-rationale).
 
 **Native retirement is a read-side projection, not a history rewrite.**
-Eval rows discard named retired cells; day metrics discard retired confidence,
-source-doubt and difference aggregates and named instruments; run records
-discard their retired copies. Unknown keys and invalid retained values
-still fail. Recorded scorer identities and historical publication decisions stay
-unchanged. The checker bundle advances to `metrics-6` without changing the HHEM
-instrument, geometry or cuts. No identity is invented for an unevaluated run.
+Eval rows discard named retired cells and run records discard their retired
+copies. Unknown keys and invalid retained values still fail. Recorded scorer
+identities and historical publication decisions stay unchanged. The checker
+bundle advances to `metrics-6` without changing the HHEM instrument, geometry
+or cuts. No identity is invented for an unevaluated run.
 
 **The band and its reason are one function (2026-08-24).** Returning them separately would let a page print a reason that is not why. They travel together as one value, and the band-only helper is a wrapper with no logic of its own. Authority: Fowler.
 

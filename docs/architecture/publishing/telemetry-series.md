@@ -10,8 +10,7 @@ indexes. It does not fetch monthly CSV copies.
 
 The former `frontend/public/telemetry/` and `frontend/public/run-timeline/`
 trees, their producers and row contracts have been retired. The Digest
-Publisher still writes native day metrics, the standing console band and the
-source-health view.
+Publisher still writes the standing console band and the source-health view.
 Nothing under `state/` was deleted by this retirement.
 
 ## Native retention

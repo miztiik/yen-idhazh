@@ -9,11 +9,11 @@ import {
 } from "@idhazh/common-contracts";
 import { ARTICLE_VERSION, ARTICLE_WRITE_VERSION, validateArticleTruncation } from "@idhazh/common-contracts/schemas/article";
 import { DigestContentLabelsSchema } from "@idhazh/common-contracts/schemas/digest-content-labels";
-import { CORPUS_VERSION, CorpusFault, CorpusRowSchema } from "./declare-corpus-contracts";
+import { CorpusFault } from "./declare-corpus-contracts";
 import type { CorpusStartup } from "./declare-corpus-contracts";
 import type { CorpusSettings } from "./load-corpus-settings";
-import { compareCorpusCaptures } from "./select-corpus-articles";
-import type { CorpusCandidate } from "./select-corpus-articles";
+import { loadCorpusPublishers } from "./load-corpus-publishers";
+import type { RollingCandidate } from "./rotate-corpus-articles";
 
 const exact = (value: string) => value === value.trim();
 const SchemaVersionSchema = SharedSchemaVersionSchema.refine(exact);
@@ -163,7 +163,7 @@ type IntakeCounts = {
 };
 export type SavedArticleIntake = {
   coverage: "read" | "partial" | "unknown" | "not_read";
-  candidates: CorpusCandidate[];
+  candidates: RollingCandidate[];
   counts: IntakeCounts;
   noInput: boolean;
 };
@@ -272,7 +272,8 @@ export async function readSavedArticles(input: {
     }
   }
 
-  const candidates: CorpusCandidate[] = [];
+  const publishers = await loadCorpusPublishers(input.checkoutRoot, signal);
+  const candidates: RollingCandidate[] = [];
   let readBytes = 0;
   for (const metadata of readable) {
     cancelled(signal);
@@ -324,15 +325,12 @@ export async function readSavedArticles(input: {
       } else if (article.failure_code !== null || !article.text?.trim()) {
         counts.quality_rejected_items++;
       } else {
-        const row = CorpusRowSchema.safeParse({
-          version: CORPUS_VERSION,
-          url_key: deriveUrlKey(article.canonical_url),
-          captured_at: article.fetched_at,
-          text: article.text,
-          truncated: article.truncated,
+        candidates.push({
+          row: { url_key: deriveUrlKey(article.canonical_url), captured_at: article.fetched_at,
+            text: article.text, truncated: article.truncated, publisher_id: publishers.get(article.source_id) ?? null,
+            substance_score: null },
+          substanceWords: article.word_count,
         });
-        if (row.success) candidates.push({ row: row.data, sourceId: article.source_id, wordCount: article.word_count });
-        else counts.invalid_items++;
       }
     } catch (error) {
       cancelled(signal);
@@ -341,9 +339,10 @@ export async function readSavedArticles(input: {
     }
   }
   cancelled(signal);
-  candidates.sort((left, right) => compareCorpusCaptures(left.row, right.row));
+  candidates.sort((left, right) => (left.row.captured_at ?? "").localeCompare(right.row.captured_at ?? ""));
   const keys = new Set<string>();
   const distinct = candidates.filter(({ row }) => {
+    if (row.url_key === null) return true;
     if (keys.has(row.url_key)) return false;
     keys.add(row.url_key);
     return true;

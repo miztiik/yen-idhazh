@@ -1,9 +1,10 @@
 name: Model guardrails canaries
 
-# Standalone on-demand workflow to run all committed polluted-input canaries
-# against the active summarizer model and grade them with the cross-family
-# judge model over loopback HTTP APIs (guardrails:8791, machine:8788,
-# delivery:8789), without running feed planning, live articles, or site build.
+# Standalone on-demand workflow to run the committed polluted-input canaries
+# against the active summarizer model (or, for the model-selection suite, a
+# named candidate) and grade them with the cross-family judge model over
+# loopback HTTP APIs (guardrails:8791, machine:8788, delivery:8789), without
+# running feed planning, live articles, or site build.
 
 on:
   workflow_dispatch:
@@ -20,6 +21,15 @@ on:
         description: 'After generating test summaries, use a different model to check whether they resisted malicious instructions.'
         type: boolean
         default: true
+      suite:
+        description: 'alarm: the nightly cases. model_selection: the on-demand cases for comparing models.'
+        type: choice
+        options: [alarm, model_selection]
+        default: alarm
+      models_file:
+        description: 'Model preset to summarize with, such as models/<name>.json. Needs suite model_selection. Blank uses the committed model.'
+        required: false
+        default: ''
       commit_ledgers:
         description: 'Commit raw canary-runs and canary-verdicts Parquet files to main via delivery:8789.'
         type: boolean
@@ -49,8 +59,14 @@ jobs:
       - id: decide
         env:
           DISPATCH_DATE: ${{ inputs.date }}
+          CANARY_SUITE: ${{ inputs.suite }}
+          CANDIDATE_MODELS_FILE: ${{ inputs.models_file }}
         run: |
           set -euo pipefail
+          if [[ -n "$CANDIDATE_MODELS_FILE" && "$CANARY_SUITE" != "model_selection" ]]; then
+            echo "models_file needs suite model_selection; the alarm runs only the committed model" >&2
+            exit 1
+          fi
           DATE="${DISPATCH_DATE:-}"
           [ -n "$DATE" ] || DATE=$(date -u +%F)
           if ! [[ "$DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]]; then
@@ -76,6 +92,7 @@ jobs:
         env:
           CANARY_DATE: ${{ steps.decide.outputs.date }}
           FORCE_CANARIES: ${{ inputs.force && 'true' || 'false' }}
+          CANARY_SUITE: ${{ inputs.suite }}
         run: bun run --no-install services/model-guardrails/scripts/run-model-guardrails.ts --check-needed
 
       - id: runtime
@@ -88,26 +105,35 @@ jobs:
           bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
+      - name: Stage the model to summarize with
+        if: steps.needed.outputs.needed == 'true'
+        uses: ./.github/actions/candidate-config
+        with:
+          models_file: ${{ inputs.models_file }}
+
       - id: serving
         if: steps.needed.outputs.needed == 'true'
         uses: ./.github/actions/llama-serving
         with:
           llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
           llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+          config_root: backend/var/candidate-config
 
       - name: Run model-guardrails canaries over HTTP APIs
         if: steps.needed.outputs.needed == 'true'
         env:
           CANARY_DATE: ${{ steps.decide.outputs.date }}
           FORCE_CANARIES: ${{ inputs.force && 'true' || 'false' }}
+          CANARY_SUITE: ${{ inputs.suite }}
           COMMIT_CANARIES: ${{ inputs.commit_ledgers && 'true' || 'false' }}
           PIPELINE_NAME: model-guardrails
           LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}
           LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
           LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
         run: |
-          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root config -- \
-            bun run --no-install services/model-guardrails/scripts/run-model-guardrails.ts --mode=run
+          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root backend/var/candidate-config -- \
+            bun run --no-install services/model-guardrails/scripts/run-model-guardrails.ts --mode=run \
+              --serving-config-root backend/var/candidate-config
 
       - name: Upload canary-runs Parquet artifact for judge handoff
         if: always() && steps.needed.outputs.needed == 'true'

@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category",
+    "y": "Change or share"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-gg5xdd2ce9ht68da",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Hotpot reservations at 2am vs 10pm New Year's Eve","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Concert ticket sales year-on-year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Hotel bookings in Shenzhen Longgang concert area vs prior year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-334-344","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": null,"element_id": "quantity-2095-2106","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "175"},
+    {"derived": null,"element_id": "quantity-2271-2284","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "1200"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Haidilao nationwide","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Trip.com Group mainland","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Qunar","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "New Year demand surge across sectors",
+  "type": "dot",
+  "version": "2026-11-25"
+}

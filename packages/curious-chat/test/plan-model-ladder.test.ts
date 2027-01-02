@@ -4,7 +4,7 @@ import type { DeviceReport, LoadAttempt } from "../src/declare-chat-export";
 import { findCrashedSteps, markLoadStarted, readLoadMarks, type MarkStorage } from "../src/keep-load-marks";
 import { MODEL_CHOICE_KEY, readModelChoice, writeModelChoice } from "../src/keep-model-choice";
 import { listModelChoices } from "../src/list-model-choices";
-import { listLoadAttempts, planModelLadder, targetStep } from "../src/plan-model-ladder";
+import { listLoadAttempts, nextStep, planModelLadder, targetStep } from "../src/plan-model-ladder";
 import { readDeviceReport } from "../src/read-device-report";
 
 const step = (id: string, name: string, over: Partial<LadderStep> = {}): LadderStep => ({
@@ -20,7 +20,7 @@ const smallCpu = step("small-cpu", "Small", { device: "wasm", dtype: "int8" });
 const settings = { ladder: [big, smallGpu, smallCpu] };
 
 const desktop: DeviceReport = {
-  user_agent: "desktop", mobile: false, webgpu: true, shader_f16: true, max_binding_bytes: 2 ** 31,
+  user_agent: "desktop", mobile: false, webgpu: true, shader_f16: true, max_binding_bytes: 2 ** 31, gpu: null,
 };
 const offered = (device: DeviceReport, crashed = new Set<string>()) =>
   planModelLadder(settings, device, crashed).filter(planned => !planned.passedOver).map(planned => planned.step.id);
@@ -79,6 +79,17 @@ test("a model the strategy only offers can be chosen, and Automatic never loads 
   expect(listModelChoices(plan).map(choice => choice.name)).toEqual(["Big", "Small", "Extra"]);
 });
 
+test("a chosen model with no build left hands the question to Automatic only when the next is tried by itself", () => {
+  const extra = step("extra", "Extra", { automatic: false });
+  const plan = planModelLadder({ ladder: [...settings.ladder, extra] }, desktop, new Set());
+  const next = (failed: string[], retry: boolean) => nextStep(plan, new Set(failed), extra, retry)?.id;
+  expect(next([], true)).toBe("extra");
+  expect(next(["extra"], true)).toBe("big");
+  expect(next(["extra"], false)).toBe("extra");
+  // With nothing left, sending again tries the reader's model once more.
+  expect(next(["extra", "big", "small-gpu", "small-cpu"], true)).toBe("extra");
+});
+
 function memoryStorage(): MarkStorage {
   const kept = new Map<string, string>();
   return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value) };
@@ -120,8 +131,11 @@ test("a failed or abandoned load leaves no mark, and a loaded one keeps its comm
   expect(findCrashedSteps(storage, settings.ladder, new Set())).toEqual(new Set());
 });
 
-test("the device report reads the default GPU's limits, and calls an iPad a mobile device", async () => {
-  const adapter = { features: new Set(["shader-f16"]), limits: { maxStorageBufferBindingSize: 2 ** 31 - 1 } };
+test("the device report reads the default GPU's limits and name, and calls an iPad a mobile device", async () => {
+  const adapter = {
+    features: new Set(["shader-f16"]), limits: { maxStorageBufferBindingSize: 2 ** 31 - 1 },
+    info: { vendor: "apple" },
+  };
   const adapterArguments: unknown[][] = [];
   const iPad = {
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15",
@@ -131,9 +145,11 @@ test("the device report reads the default GPU's limits, and calls an iPad a mobi
       return adapter;
     } },
   };
-  expect(await readDeviceReport(iPad))
-    .toMatchObject({ mobile: true, webgpu: true, shader_f16: true, max_binding_bytes: 2 ** 31 - 1 });
+  expect(await readDeviceReport(iPad)).toMatchObject({
+    mobile: true, webgpu: true, shader_f16: true, max_binding_bytes: 2 ** 31 - 1,
+    gpu: { vendor: "apple", architecture: "" },
+  });
   expect(adapterArguments).toEqual([[]]);
   expect(await readDeviceReport({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/151" }))
-    .toMatchObject({ mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0 });
+    .toMatchObject({ mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0, gpu: null });
 });

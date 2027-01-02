@@ -132,6 +132,21 @@ const trial = {
 const trialCases = casesFor(trial);
 
 /** One entry per contract object; the key is the contract's export name. */
+const thinkleRun = {
+  version: "2026-12-31", date: "2026-12-31", run_id: "2026-12-31-1", status: "passed", block_reason: null,
+  items_in_day: 700, items_set_aside: 200, items_eligible: 500, items_sent: 1, pick_by: "model",
+  picks: ["article-zm2qj1pzg3fdg1hz"], pick_reason: "A promise does not match what happens.",
+  written_item_id: "article-zm2qj1pzg3fdg1hz", writes: 1, names_flagged: 0, is_satire: true, punches_down: false,
+  hidden_adds: true, funny: 2 / 3, bite: 1, clarity: 1, fit: 1, composite: 0.88, writer_model: "qwen3-8-9b",
+  judge_model: "qwen3-8-9b", seconds_rank: 1.5, seconds_pick: 700, seconds_write: 750, seconds_judge: 400,
+  stories: [{
+    item_id: "article-zm2qj1pzg3fdg1hz", title: "City says reports take seconds and repairs take months",
+    event_id: null, rank: 1, shown_position: 1, factors: [{ name: "coverage", value: 0.5 }], score: 0.5, rating: 1,
+  }],
+  items_screened: 450, seconds_screen: 600,
+};
+const thinkleCases = casesFor(thinkleRun);
+
 export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   SeenRowContract: {
     fieldOrder: ["version", "url_key", "first_seen_at", "first_seen_run"],
@@ -438,6 +453,37 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       trialCases.refuse("an unknown status", { status: "kept" }),
       trialCases.refuse("an id that is not a uuid", { trial_id: "trial-1" }),
       trialCases.refuse("an unknown cell", { gain_p: 0.04 }),
+    ],
+  },
+  ThinkleRunsRowContract: {
+    fieldOrder: [
+      "version", "date", "run_id", "status", "block_reason", "items_in_day", "items_set_aside", "items_eligible",
+      "items_sent", "pick_by", "picks", "pick_reason", "written_item_id", "writes", "names_flagged", "is_satire",
+      "punches_down", "hidden_adds", "funny", "bite", "clarity", "fit", "composite", "writer_model", "judge_model",
+      "seconds_rank", "seconds_pick", "seconds_write", "seconds_judge", "stories", "items_screened", "seconds_screen",
+    ],
+    cases: [
+      thinkleCases.accept("a passed run"),
+      thinkleCases.accept("a passed run with no third line to judge", { hidden_adds: null }),
+      thinkleCases.accept("a row from before screening reads its two cells as absent", {
+        items_screened: undefined, seconds_screen: undefined,
+      }),
+      thinkleCases.refuse("more offers screened than were eligible", { items_screened: 501 }),
+      thinkleCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      thinkleCases.accept("a day with no story to write", {
+        status: "no_story", items_set_aside: 700, items_eligible: 0, items_sent: 0, stories: [], pick_by: null,
+        picks: [], pick_reason: null, written_item_id: null, writes: 0, is_satire: null, punches_down: null,
+        hidden_adds: null, funny: null, bite: null, clarity: null, fit: null, composite: null, writer_model: null,
+        judge_model: null, items_screened: null, seconds_screen: 0,
+      }),
+      thinkleCases.accept("a blocked run that says why", { status: "blocked", block_reason: "real_names" }),
+      thinkleCases.refuse("a stopped run with no reason", { status: "blocked" }),
+      thinkleCases.refuse("a passed run with no verdict", { is_satire: null }),
+      thinkleCases.refuse("a written story that was not read", { written_item_id: "article-aaaaaaaaaaaaaaaa" }),
+      thinkleCases.refuse("a pick that was not read", { picks: ["article-aaaaaaaaaaaaaaaa"] }),
+      thinkleCases.refuse("stories that do not match the count read", { items_sent: 2 }),
+      thinkleCases.refuse("an eligible count that loses a story", { items_eligible: 499 }),
+      thinkleCases.refuse("the words, which no ledger holds", { words: "a line" }),
     ],
   },
 };

@@ -1,6 +1,6 @@
 # Autotuning summary quality: the metrics and the loop
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2027-01-01
 
 How yen-idhazh measures whether a summary is good, and how the thresholds tune themselves with no human
 in the loop.
@@ -9,8 +9,7 @@ in the loop.
 on [../../concepts/evaluation.md](../../concepts/evaluation.md#faithfulness-scored-twice). Adjacent-sentence
 coherence was retired on 2026-12-19; its current status and read compatibility are in
 [summary metrics](../../concepts/summary-metrics.md#design-rationale). Fluency and the autotuning loop
-below remain target design. Plan 36 was to build it; on 2026-10-11 plan 36 moved into
-[plan 65](../../../TODO/20261011-65-summary-fidelity-judge-plan.md), which decides, question by question, what of this design is built. The design
+below remain target design. The design
 reuses the `LLM-COUNCIL` workflow that the same-event similarity judge runs in
 ([how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md)).
 
@@ -110,7 +109,7 @@ visible and recoverable and a watch touches no reader at all.
 
 ## The publish gate - "content decides its future"
 
-Today HHEM sets a display badge and the item publishes anyway. The loop promotes that to a decision,
+Today HHEM sets a saved band and the item publishes anyway, with no mark for the reader. The loop promotes that to a decision,
 and the decision is a **veto chain, never a composite** - averaging these axes into one number would
 dilute the one reliable signal (HHEM) with different instruments and erase which axis fired, so the
 gate reads each metric separately and takes the most severe action any of them earns. A displayed
@@ -146,11 +145,33 @@ row same-day; the council next-day only folds those numbers
 into distributions, fits the bands, and spends the one decode G-Eval fluency needs on a small daily
 sample.
 
+## Design rationale
+
+The first improvement instrument is a paired champion/challenger test, not a
+training loop. Both summaries must come from the same stored article and be
+scored by the same observed judge build. Pairing controls article difficulty;
+an A/A run measures false alarms and variance, and a fresh confirmation set
+checks the selected winner rather than trusting the best of several attempts.
+
+A faithfulness score is a noisy proxy, not ground truth. One improvement metric
+is therefore guarded by non-inferiority on completeness, copying, unsupported
+numbers, hedging, HHEM and a held-out judge from another model family. Judge
+error reduces the effect the test can observe, so sample size must follow the
+measured article-level variance and judge qualification rather than a fixed
+night count. Planted faults and controls qualify or drift-check a judge; they
+do not establish real-world accuracy by themselves.
+
+Length stays a recorded covariate and never an objective or output cap.
+Fine-tuning follows only after the paired harness produces evidence and judged
+pairs. The exact quantized candidate that will serve must pass the same
+evaluation; a gain from an unquantized training checkpoint is not evidence for
+the production artifact.
+
 ## Rejected alternatives
 
 | Option | Why it was rejected | What would bring it back |
 | --- | --- | --- |
-| UniEval, a learned judge scoring all four axes at once (T5-base, about 220 MB) | It is an encoder-decoder, so llama.cpp cannot serve it as it stands. Adopting it means either a GGUF conversion path nobody has walked or a second inference runtime on a 4 vCPU runner beside the one already there, and it was never measured against the retained instruments. | The retained instruments failing to separate a good summary from a bad one, which is a question the recorded-only columns answer before any of them gates anything. Authority: Andre on the quality case, Carmack on the runtime cost, 2026-09-18. |
+| UniEval, a learned judge scoring four axes at once (T5-base) | It now exists as a standalone saved-summary comparison service and workflow, not as a Digest selector or gate. It has its own schemas and runtime, but no human-rated Digest sample, persisted publication evidence or Council/console contract. | A measured sampled evaluation gain over retained HHEM and the current saved-summary instrument. Do not call standalone execution adoption. |
 
 ## See also
 
@@ -158,4 +179,3 @@ sample.
 - [../../concepts/summary-metrics.md](../../concepts/summary-metrics.md) - what one number about one summary means, and what it cannot see.
 - [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) - the council judge that ships today: the `LLM-COUNCIL` workflow this loop reuses.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - where the next-day council sits in the two loops.
-- [../../../TODO/20261011-65-summary-fidelity-judge-plan.md](../../../TODO/20261011-65-summary-fidelity-judge-plan.md) - plan 65, which took over plan 36 on 2026-10-11; its Table RE says what it takes from this page and what it leaves.

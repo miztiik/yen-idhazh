@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { COMPACT_INDEX_VERSION } from "@idhazh/common-contracts";
-import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
+import { readDayLedgerRows } from "@idhazh/digest-publication/day-ledger-rows";
 import { readConsoleBandFeedHistory } from "../../../backend/digest-publication/src/console-band-read-feed-history";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { materializeConsoleInputs } from "../src/materialize-console-inputs";
@@ -32,10 +32,9 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
   }
   try {
     await mkdir(root);
-    const registry = JSON.parse(await readFile(resolve(import.meta.dir, "../../../config/ledgers.json"), "utf8"));
-    registry.families.find((family: { name: string }) => family.name === "day-metrics").ledgers[0].prefix = ["day-metrics", "records"];
+    const registry = await readFile(resolve(import.meta.dir, "../../../config/ledgers.json"), "utf8");
     await mkdir(configRoot);
-    await writeFile(join(configRoot, "ledgers.json"), JSON.stringify(registry));
+    await writeFile(join(configRoot, "ledgers.json"), registry);
     git(root, "init", "--bare", join(root, "origin.git"));
     git(root, "init", "-b", "main", repo);
     git(repo, "config", "user.name", "Publisher test");
@@ -74,10 +73,8 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
         started_at: "2026-03-31T12:00:00Z", completed_at: "2026-03-31T12:00:00Z" }],
     }));
     await put("digest/2026/03/29/run.json", JSON.stringify(manifest));
-    const candidateMetrics = "state/day-metrics/records/2026/03/29.json";
-    const anchorMetrics = "state/day-metrics/records/2026/03/31.json";
-    await put(candidateMetrics, "{}");
-    await put(anchorMetrics, "{}");
+    const anchorDay = "digest/2026/03/31/digest.json";
+    await put(anchorDay, "{}");
     const census = "state/raw/item-health/2026/03/20/census.parquet";
     const history = "state/raw/feed-ingest-plan/feed-health-state/2026/03/25/history.parquet";
     const refused = "state/raw/feed-ingest-plan/rejected-articles/2026/03/20/refused.parquet";
@@ -107,8 +104,7 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     expect(result.selectedPaths).toContain(raw);
     expect(result.selectedPaths).toContain(healthIndex);
     expect(result.selectedPaths).toContain("digest/2026/03/29/run.json");
-    expect(result.selectedPaths).toContain(candidateMetrics);
-    expect(result.selectedPaths).toContain(anchorMetrics);
+    expect(result.selectedPaths).toContain(anchorDay);
     expect(result.selectedPaths).toContain(compact);
     expect(result.selectedPaths).toContain(legacy);
     expect(result.selectedPaths).not.toContain("state/compact/task-performance/daily/2026/03/30.json");
@@ -118,9 +114,9 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
       ledger: "host-fingerprint", kind: "raw", date: "2026-03-31", path: "raw/host-fingerprint/2026/03/31",
     });
     const stateRoot = join(base.inputRoot, "state");
-    const scores = await readDayMetricsLedger({ stateRoot, configRoot, date, ledger: "summary-quality-evals" });
+    const scores = await readDayLedgerRows({ stateRoot, configRoot, date, ledger: "summary-quality-evals" });
     expect(scores.warnings.some(warning => warning.kind === "raw")).toBe(true);
-    const health = await readDayMetricsLedger({ stateRoot, configRoot, date, ledger: "item-health" });
+    const health = await readDayLedgerRows({ stateRoot, configRoot, date, ledger: "item-health" });
     expect(health.warnings).toContainEqual({
       ledger: "item-health", date, kind: "index-missing", path: "compact/item-health/index/yearly.json",
     });
@@ -156,6 +152,12 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     expect(pending.anchor).toBe("2026-04-02");
     expect(pending.selectedPaths).toEqual(expect.arrayContaining([census, history, refused]));
     expect(result.selectedPaths).not.toContain(history);
+
+    const widened = await create();
+    const window = await materializeConsoleInputs({
+      snapshot: widened, digestRoot: "digest", configRoot, today: date, windowDays: 3, candidateManifest: manifest,
+    });
+    expect(window.selectedPaths).toContain("digest/2026/03/30/run.json");
 
     await put("state/raw/feed-health/2026/03/31/observation.json", "{}");
     git(repo, "add", "state/raw/feed-health");

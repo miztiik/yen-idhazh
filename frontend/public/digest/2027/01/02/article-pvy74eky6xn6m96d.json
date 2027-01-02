@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Month (December)",
+    "y": "GST revenue collected"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-pvy74eky6xn6m96d",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Telangana, December 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Telangana, December 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-41-53","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "44010000000"},
+    {"derived": null,"element_id": "quantity-102-114","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "34590000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Telangana GST Collections, December 2026 vs 2025",
+  "type": "dot",
+  "version": "2026-11-25"
+}

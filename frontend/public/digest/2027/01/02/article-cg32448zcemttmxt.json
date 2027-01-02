@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Comparison period and administration",
+    "y": "Net favorability rating (percentage)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-cg32448zcemttmxt",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "-23 percent (Vance, December 2025)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "-22 percent (Dick Cheney)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "+2 percent (Joe Biden)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4473-4484","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "-23"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-4540-4551"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-22","version": "2026-11-25"},"element_id": null,"mark_id": "m4","source_text": "-22 percent","text": null,"time": null,"unit": "%","value": "-22"},
+    {"derived": null,"element_id": "quantity-4665-4674","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "2"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Vance's Net Favorability vs. Past Vice Presidents",
+  "type": "bar",
+  "version": "2026-11-25"
+}

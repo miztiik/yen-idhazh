@@ -129,6 +129,7 @@ test("a row written before an additive cell existed reads, and says the cell was
   expect(CollectionPruneRowSchema.parse({ ...older, version: "2026-09-27" }) as unknown).toEqual({
     ...row, version: "2026-09-27", cone_bytes: null, downloaded_bytes: null, fault: null, recovered: [],
     handled_through: null, fold_dry_run: null, folded_days: null, folded_files: null, folded_months: null, since: null,
+    stored_bytes: null,
   });
   expect(CollectionPruneRowSchema.parse(withoutKeys(["version"])).version).toBe(COLLECTION_PRUNE_ROW_VERSION);
   // A stamp can carry a time, as one changelog line does.
@@ -144,6 +145,7 @@ test("the cells every row must write, and the grammar of each, are enforced", ()
   expect(issuesOf({ ...row, attempt: 0 })).toEqual([{ code: "too_small", path: ["attempt"] }]);
   expect(issuesOf({ ...row, cone_bytes: -1 })).toEqual([{ code: "too_small", path: ["cone_bytes"] }]);
   expect(issuesOf({ ...row, downloaded_bytes: -1 })).toEqual([{ code: "too_small", path: ["downloaded_bytes"] }]);
+  expect(issuesOf({ ...row, stored_bytes: -1 })).toEqual([{ code: "too_small", path: ["stored_bytes"] }]);
   expect(issuesOf({ ...folding, folded_files: -1 })).toContainEqual({ code: "too_small", path: ["folded_files"] });
   expect(issuesOf({ ...folding, folded_months: -1 })).toContainEqual({ code: "too_small", path: ["folded_months"] });
   expect(issuesOf({ ...row, work_ended_at: "2026-09-27T00:47:12+00:00" })).toEqual([{ code: "invalid_format", path: ["work_ended_at"] }]);
@@ -171,12 +173,12 @@ test("the row keeps the physical column order and types the ledger file is writt
     "selected:integer", "deleted:integer", "bytes_freed:integer", "stopped_because:string", "fault:string?",
     "recovered:array", "resume_from:string?", "handled_through:string?", "duration_ms:integer",
     "work_ended_at:string", "cone_bytes:integer?", "downloaded_bytes:integer?", "fold_dry_run:boolean?",
-    "folded_days:integer?", "folded_files:integer?", "folded_months:integer?",
+    "folded_days:integer?", "folded_files:integer?", "folded_months:integer?", "stored_bytes:integer?",
   ]);
 });
 
 test("the contract names the stamp it writes and keeps a newest-first changelog of at most five lines", () => {
-  expect(CollectionPruneRowContract).toEqual({ schemaVersion: "2026-10-09", schema: CollectionPruneRowSchema });
+  expect(CollectionPruneRowContract).toEqual({ schemaVersion: "2027-01-02", schema: CollectionPruneRowSchema });
   const metadata = CollectionPruneRowSchema.meta() as { version: string; changelog: { version: string; change: string; why: string }[] };
   expect(metadata.version).toBe(COLLECTION_PRUNE_ROW_VERSION);
   expect(metadata.changelog[0]!.version).toBe(metadata.version);

@@ -13,6 +13,7 @@ on:
       - LLM-COUNCIL
       - Idhazh Gardener
       - Pages publication
+      - Thinkle
     branches:
       - main
     types:

@@ -42,7 +42,7 @@ function windowMonths(days: number): number {
   return widest;
 }
 
-/** Materializes base evidence, not the candidate manifest or generated day metrics. */
+/** Materializes base evidence, not the candidate's day, manifest or inventory. */
 export async function materializeConsoleInputs(input: {
   snapshot: PublisherBaseSnapshot;
   digestRoot: string;
@@ -68,13 +68,11 @@ export async function materializeConsoleInputs(input: {
   const registry = await regularLedgerPath(input.configRoot, "ledgers.json", "file",
     () => new Error("Ledger registry is not a regular file"));
   const catalog = parseLedgerCatalog(JSON.parse(await readFile(registry, "utf8")));
-  const metrics = catalog.require("day-metrics");
-  if (metrics.grain !== "day") throw new Error("day-metrics ledger registration is invalid");
   const paths = new Set<string>();
   const warnings: Warning[] = [];
   const files = new Map<string, PublisherNamedFile | null>();
   const manifestPath = (date: string) => `${input.digestRoot}/${date.replaceAll("-", "/")}/run.json`;
-  const metricsPath = (date: string) => `state/${metrics.prefix}/${date.replaceAll("-", "/")}.json`;
+  const dayPath = (date: string) => `${input.digestRoot}/${date.replaceAll("-", "/")}/digest.json`;
   const decoder = new TextDecoder("utf-8", { fatal: true });
   function* batches(names: Iterable<string>): Iterable<string[]> {
     const wanted = [...new Set(names)];
@@ -97,7 +95,7 @@ export async function materializeConsoleInputs(input: {
     if (overlay?.date === date) return overlay;
     if (found === null) return null;
     const parsed = await readHistoricalRunManifest(JSON.parse(decoder.decode(found.bytes)), async () => {
-      const edition = await fetch(`${input.digestRoot}/${date.replaceAll("-", "/")}/digest.json`);
+      const edition = await fetch(dayPath(date));
       return edition === null ? null : JSON.parse(decoder.decode(edition.bytes));
     });
     if (parsed.date !== date) throw new Error("Console manifest belongs to another day");
@@ -115,12 +113,12 @@ export async function materializeConsoleInputs(input: {
   const manifestDates = daysAscending(first, anchor);
   await prefetch([manifestPath(today), ...manifestDates.map(manifestPath)]);
   await fetch(manifestPath(today));
-  const metricsPaths = new Set([metricsPath(today)]);
+  // Every manifest in the window is selected for materialization, not only prefetched.
   for (const date of manifestDates) {
-    if ((date === today && input.candidateDayPending) || await manifest(date)) {
-      metricsPaths.add(metricsPath(date));
-    }
+    if (date !== today || !input.candidateDayPending) await manifest(date);
   }
+  // The band reads the newest day's cut flags from its day file.
+  await fetch(dayPath(anchor));
   for (const date of daysAscending(prior, offset(first, -1)).reverse()) {
     const held = await manifest(date);
     if (held?.runs.some(run => run.inputs !== null)) break;
@@ -178,7 +176,7 @@ export async function materializeConsoleInputs(input: {
   ledgerDays("task-performance", daysAscending(offset(first, -1), anchor), false);
   ledgerDays("feed-health", feedSelected, false);
 
-  const fallbackPaths = new Set(metricsPaths);
+  const fallbackPaths = new Set<string>();
   for (const batch of batches(packedPaths)) {
     for (const [path, entry] of await input.snapshot.git.entries(batch)) {
       if (entry !== null) paths.add(path);

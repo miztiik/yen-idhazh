@@ -1,9 +1,10 @@
 {
-  "version": "2026-12-08",
+  "version": "2027-01-02",
   "dataset_root": "corpus/harvested-articles",
   "capacity_rows": 5000,
-  "monthly_refresh_percent": 10,
   "max_items_per_run": 100,
+  "length_band_words": [500, 1000],
+  "length_band_floor_share": 0.2,
   "max_request_bytes": 4096,
   "body_read_timeout_ms": 5000,
   "max_article_bytes": 16777216,
@@ -15,9 +16,14 @@
     "level": "INFO",
     "max_event_bytes": 8192
   },
-  "selection": {
-    "max_per_publisher": 1,
-    "length_spread_percent": 50,
-    "length_order": ["medium", "short", "medium", "long"]
+  "rotation": {
+    "residence_days": 30,
+    "grace_days": 7,
+    "headroom_rows": 0,
+    "part_slots": 32,
+    "min_substance_words": 100,
+    "near_copy_share": 0.9,
+    "near_copy_probe_words": 120,
+    "near_copy_phrase_words": 5
   }
 }

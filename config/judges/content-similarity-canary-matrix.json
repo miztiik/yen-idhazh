@@ -1,7 +1,8 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-31",
   "changelog": [
-    {"version": "2026-12-29", "change": "Declare the report's ruling queue, pick margin, reason groups and history length."},
+    {"version": "2026-12-31", "change": "Add the two ONNX builds: Gemma 4 E2B and Qwen3.8 2B."},
+    {"version": "2026-12-29", "change": "Declare the report's ruling queue, pick margin and the cases a prompt copies; history length and keyword reason groups are gone."},
     {"version": "2026-12-29", "change": "Compare five judges on YES or NO with a reason, one order per pair, on known and near-line pairs."},
     {"version": "2026-12-28", "change": "Declare the private model and prompt comparison."}
   ],
@@ -10,7 +11,9 @@
     {"key": "qwen", "name": "Qwen3.8 9B Q5_K_M Distill", "models_file": "models/qwen3.8-9b-q5km-distill.json"},
     {"key": "ornith", "name": "Ornith 1.5 9B Q4_K_M", "models_file": "models/ornith-1.5-9b-q4km-thinking.json"},
     {"key": "kimi", "name": "Qwen3.5 9B Kimi-K3 Distilled Q4_K_M", "models_file": "models/qwen3.5-9b-kimi-k3-distilled-q4km.json"},
-    {"key": "deepseek", "name": "DeepSeek V4 Pro Qwen3.5 9B Q4_K_M", "models_file": "models/deepseek-v4-pro-qwen3.5-9b-q4km.json"}
+    {"key": "deepseek", "name": "DeepSeek V4 Pro Qwen3.5 9B Q4_K_M", "models_file": "models/deepseek-v4-pro-qwen3.5-9b-q4km.json"},
+    {"key": "onnx-gemma", "name": "Gemma 4 E2B ONNX Q4", "onnx_build": "gemma-4-e2b-server"},
+    {"key": "onnx-qwen", "name": "Qwen3.8 2B ONNX Q4", "onnx_build": "qwen3-8-2b-server"}
   ],
   "prompt_file": "prompts/compare-articles-same-or-different.txt",
   "reasoning": {"mode": "on", "budget_tokens": 128},
@@ -26,28 +29,16 @@
     "no-gurez-vs-drass-avalanche-20261227"
   ],
   "report": {
-    "history_runs": 20,
     "queue_limit": 60,
     "pick_margin": 4,
-    "reason_groups": [
-      {"name": "number", "words": ["number", "numbers", "figure", "figures", "toll", "tolls", "tally", "counts"]},
-      {"name": "who", "words": [
-        "different people", "different person", "different actors", "different companies", "different firms",
-        "different entities", "different organisations", "different organizations", "different parties",
-        "different speakers", "different victims", "different countries", "different leaders"
-      ]},
-      {"name": "where", "words": [
-        "location", "locations", "places", "different place", "different city", "different village",
-        "different region", "different district", "different site", "different venue", "elsewhere"
-      ]},
-      {"name": "when", "words": [
-        "date", "dates", "dated", "timeline", "timing", "different day", "different days", "different year",
-        "different years", "different time", "different times", "different month", "different occasion"
-      ]},
-      {"name": "separate action", "words": [
-        "arrest", "arrests", "arrested", "lawsuit", "sued", "charges", "charged", "probe", "inquiry",
-        "investigation", "response", "reaction", "follow-up", "subsequent", "aftermath", "separate action"
-      ]}
+    "prompt_mirrors": [
+      {"case": "yes-jk-avalanche-toll-20261227", "prompt_text": "storm killed 7 people"},
+      {"case": "synthetic-no-recall-vs-lawsuit-20261227", "prompt_text": "class-action lawsuit against Veyra Motors"},
+      {"case": "5217e97e", "prompt_text": "412-5"},
+      {"case": "a1da83b3", "prompt_text": "veto override after a veto"},
+      {"case": "109f27da", "prompt_text": "separate House vs Senate vote"},
+      {"case": "373f3c16", "prompt_text": "FY26-27"},
+      {"case": "61a590b1", "prompt_text": "FY26-27"}
     ]
   }
 }

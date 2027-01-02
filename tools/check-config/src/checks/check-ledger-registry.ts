@@ -19,7 +19,7 @@ const FAMILY_MEMBERS: Partial<Record<LedgerName, string>> = {
 };
 // Everything else files under raw and compact; a new tree filed by day is a decision, not an accident.
 const FILED_BY_DAY: Partial<Record<LedgerName, string>> = {
-  "day-metrics": "day .json", traces: "tree", "digest-fragments": "tree",
+  traces: "tree", "digest-fragments": "tree",
   // One file the newest run replaces, so nothing in it grows with the repository.
   "topic-tree-view": "tree",
 };
@@ -27,7 +27,7 @@ const FILED_BY_DAY: Partial<Record<LedgerName, string>> = {
 const SHOWN_IN_THE_EXPLORER = [
   "task-performance", "pair-verdicts", "threshold-history", "run-shards", "seen", "feed-health", "feed-retirements",
   "visual-design-attempts", "item-health", "harvest-corpus-runs", "summary-quality-evals", "published",
-  "counterfactual-scores", "selected-top-stories", "selection-runs",
+  "counterfactual-scores", "selected-top-stories", "selection-runs", "thinkle-runs",
 ];
 
 const Suffixes = z.object({

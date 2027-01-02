@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-27
+**Last Updated**: 2027-01-01
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -29,13 +29,16 @@ Then read the one page that owns the thing you are changing.
 | What still runs in Python, what keeping it costs, and what would move it to TypeScript | [`../architecture/what-still-runs-in-python.md`](../architecture/what-still-runs-in-python.md) |
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Serving a LiteRT model beside llama.cpp | [`../architecture/serve-litert.md`](../architecture/serve-litert.md) |
+| Serving an ONNX model, or adding a build a server runs | [`../architecture/serve-onnx.md`](../architecture/serve-onnx.md) |
 | Turning text into speech, voice models, or their measurements | [`../architecture/synthesize-speech.md`](../architecture/synthesize-speech.md) |
+| Thinkle, the daily satirical exchange (`services/thinkle`, `config/thinkle/`) | [`../architecture/publishing/thinkle.md`](../architecture/publishing/thinkle.md) |
 | The classification reference sets (`services/label-items`) | [`../how-to/measure-a-classifier.md`](../how-to/measure-a-classifier.md) |
 | Narrating the day's digest, its news-reading cases, or its run summary | [`../how-to/narrate-the-digest.md`](../how-to/narrate-the-digest.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Checking a model or pipeline change on the production path | [`../reference/github-actions.md`](../reference/github-actions.md#pipeline-tests) |
 | A workflow, a gate, or what CI runs | [`../how-to/run-the-gates.md`](../how-to/run-the-gates.md) |
+| The corpus harvester's ownership, selection, rotation, storage or publication | [`../architecture/harvest-corpus.md`](../architecture/harvest-corpus.md); exact routes and bounds stay in [`../reference/harvest-corpus-api.md`](../reference/harvest-corpus-api.md) |
 | Adding a workflow that commits output, or changing its publisher | [`../architecture/publishing/committing.md`](../architecture/publishing/committing.md), especially "Adopting the publisher in another workflow" |
 | Recording a workflow job's machine or elapsed time | [`../reference/host-metrics.md`](../reference/host-metrics.md) |
 | What refuses a day before it is committed, or adding a rule that does | [`../architecture/publishing/what-stops-a-broken-day-being-published.md`](../architecture/publishing/what-stops-a-broken-day-being-published.md) |

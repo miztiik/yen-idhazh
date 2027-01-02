@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Change over four years"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-s5gaxpz8zrd6dk4g",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Meals served fell by 26.7%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Schools declined by 1.8%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2445-2450","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "26.7"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2599-2603"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1.8","version": "2026-11-25"},"element_id": null,"mark_id": "m3","source_text": "1.8%","text": null,"time": null,"unit": "%","value": "-1.8"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Midday meals and school coverage, 2021-22 to 2025-26",
+  "type": "bar",
+  "version": "2026-11-25"
+}

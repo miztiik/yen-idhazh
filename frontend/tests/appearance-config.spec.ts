@@ -77,7 +77,9 @@ test.describe('route-owned console configuration', () => {
 			{ id: 'judge-topics', title: 'Judge: Topic tree', panels: topics }
 		]);
 		expect(routes.judgement.judged).toEqual([...observations, ...guardrails, ...topics]);
-		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity']);
+		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs',
+			'gardener-activity', 'ledger-storage', 'ledger-ranking', 'thinkle']);
+		expect(routes.thinkle.judged).toEqual(routes.thinkle.panel_groups.flatMap((group) => group.panels));
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
 			'faithfulness',
@@ -103,9 +105,9 @@ test.describe('route-owned console configuration', () => {
 			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
-		const supplied = ['top-voices'];
+		const supplied = ['top-publishers', 'publisher-breadth'];
 		const standing = ['feed-health', 'feeds-failed', 'feed-recovery', 'feed-recovery-failures'];
-		const ranking = ['publisher-selections', 'selection-scores', 'why-chosen', 'article-requests', 'publisher-request-failures', 'article-publication', 'article-failure-reasons', 'article-loss-publishers', 'zero-publications'];
+		const ranking = ['selection-scores', 'why-chosen', 'article-requests', 'publisher-request-failures', 'article-publication', 'article-failure-reasons', 'article-loss-publishers', 'zero-publications'];
 		const classified = ['article-kinds', 'article-sentiment', 'article-stances', 'article-sections', 'article-tags'];
 		expect(routes.voices.panel_groups).toEqual([
 			{ id: 'what-the-sources-supplied', title: '', panels: supplied },
@@ -149,7 +151,7 @@ test.describe('route-owned console configuration', () => {
 
 	test('refuses more named voices or sections than the chart has segment fills, and no tags', () => {
 		for (const [panel, knob, value, message] of [
-			['top-voices', 'top_voices', 6, 'top_voices must be a whole number from 1 to 5'],
+			['top-publishers', 'top_voices', 6, 'top_voices must be a whole number from 1 to 5'],
 			['article-sections', 'top_sections', 6, 'top_sections must be a whole number from 1 to 5'],
 			['article-tags', 'top_tags', 0, 'top_tags must be a positive whole number']
 		] as const) {
@@ -158,6 +160,14 @@ test.describe('route-owned console configuration', () => {
 			files.voices.knobs = { [knob]: value };
 			expect(() => routeConsolesFrom(files)).toThrow(message);
 		}
+	});
+
+	test('refuses a breadth history shorter than its minimum', () => {
+		const files = routeFiles();
+		files.voices.panel_groups[0].panels.push('publisher-breadth');
+		files.voices.knobs = { publisher_identified_min_pct: 90, breadth_history_days: 5,
+			breadth_min_prior_days: 6, breadth_stddev_multiplier: 1 };
+		expect(() => routeConsolesFrom(files)).toThrow('breadth_min_prior_days <= breadth_history_days');
 	});
 
 	for (const key of ['panel_groups', 'judged', 'knobs'] as const) {

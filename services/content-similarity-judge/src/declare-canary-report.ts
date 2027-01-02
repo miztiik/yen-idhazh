@@ -1,28 +1,36 @@
-/** What does the comparison report read from its settings and a person's rulings, and keep about past renders? */
-import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+/** What does the comparison report read from its settings and from a person's rulings? */
+import { Sha256Schema } from "@idhazh/common-contracts";
 import { z } from "zod";
 
 export const RULINGS_VERSION = "2026-12-29";
-export const REPORT_INDEX_VERSION = "2026-12-29";
-export const REPORT_FILE_PATTERN = /^report-\d{8}T\d{9}Z-[a-z0-9-]+\.html$/u;
-const Count = z.int().nonnegative();
+const REPORT_SETTINGS_VERSION = "2026-12-30";
 const Positive = z.int().positive();
 const Keyword = z.string().regex(/^[a-z0-9]+(?:[ '-][a-z0-9]+)*$/u);
 
+/**
+ * The settings live inside the frozen comparison input, whose digest covers them: keys keep this order, and an input
+ * frozen with history_runs and reason_groups still reads. Nothing reads those two now.
+ */
 export const CanaryReportSettingsSchema = z.strictObject({
-  history_runs: Positive.max(100),
-  /** The most pairs the ruling queue holds. */
+  history_runs: Positive.max(100).optional(),
+  /** The most unruled pairs one render queues for ruling. */
   queue_limit: Positive.max(1000),
   /** The ruled pairs another judge must get right beyond the current one before it replaces it. */
   pick_margin: Positive,
-  /** A NO reason joins the first group holding one of its words; the rest are "other". */
-  reason_groups: z.array(z.strictObject({ name: z.string().trim().min(1), words: z.array(Keyword).min(1) })).min(1).max(12),
+  reason_groups: z.array(z.strictObject({ name: z.string().trim().min(1), words: z.array(Keyword).min(1) })).min(1).max(12)
+    .optional(),
+  /** Cases, by id or pair-key prefix, whose facts the text in a prompt copies; scores are shown with and without them. */
+  prompt_mirrors: z.array(z.strictObject({
+    case: z.string().regex(/^[a-z0-9][a-z0-9-]{7,127}$/u), prompt_text: z.string().trim().min(1).max(200),
+  })).max(50).optional(),
+}).meta({
+  version: REPORT_SETTINGS_VERSION,
+  changelog: [{ version: REPORT_SETTINGS_VERSION, change: "Name the cases a prompt copies.",
+    why: "The report no longer keeps a history or groups reasons by keywords, so those two are optional and unread." }],
+  readCompatibility: "Settings frozen with history_runs and reason_groups still read.",
 });
 
 export const RulingSchema = z.enum(["same", "different", "skip"]);
-/** Only same or different states a truth; skip records that the person moved on. */
-export const isDecided = (ruling: z.infer<typeof RulingSchema> | null | undefined): ruling is "same" | "different" =>
-  ruling === "same" || ruling === "different";
 
 /** A person's blind rulings, written by the report page and read back by name. */
 export const RulingsSchema = z.strictObject({
@@ -35,27 +43,6 @@ export const RulingsSchema = z.strictObject({
     readCompatibility: "Current rulings only.",
   });
 
-export const ReportRunSchema = z.strictObject({
-  rendered_at: z.iso.datetime(),
-  report_file: z.string().regex(REPORT_FILE_PATTERN),
-  run_ids: z.array(z.string().regex(/^[1-9]\d*$/u)),
-  readings_done: Count, readings_total: Count,
-  ruled: Count, queued: Count,
-  pick: SlugSchema, provisional: z.boolean(),
-  judges: z.array(z.strictObject({ key: SlugSchema, known_right: Count, ruled_right: Count, ruled_read: Count })),
-});
-
-export const ReportIndexSchema = z.strictObject({
-  version: z.literal(REPORT_INDEX_VERSION),
-  runs: z.array(ReportRunSchema).max(100),
-}).meta({
-  version: REPORT_INDEX_VERSION,
-  changelog: [{ version: REPORT_INDEX_VERSION, change: "Keep the summaries of the latest report renders." }],
-  readCompatibility: "Current report index only.",
-});
-
 export type CanaryReportSettings = z.infer<typeof CanaryReportSettingsSchema>;
 export type Ruling = z.infer<typeof RulingSchema>;
 export type Rulings = z.infer<typeof RulingsSchema>;
-export type ReportRun = z.infer<typeof ReportRunSchema>;
-export type ReportIndex = z.infer<typeof ReportIndexSchema>;

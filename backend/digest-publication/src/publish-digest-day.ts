@@ -9,7 +9,6 @@ import { serializeRunManifest } from "../../../packages/common-contracts/src/ser
 import type { AdmittedDigestInput } from "./admit-digest-input";
 import { assembleDigestDay } from "./assemble-digest-day";
 import type { AssembleDigestDayInput } from "./digest-day-assembly.types";
-import { buildDayMetrics } from "./build-day-metrics";
 import { buildDigestRunManifest } from "./build-digest-run-manifest";
 import { buildDigestRunRecord, type DigestRunRecordSettings } from "./build-digest-run-record";
 import { buildMonthSearchIndex } from "./build-month-search-index";
@@ -17,7 +16,6 @@ import type { SearchDay } from "./build-month-search-index";
 import { runRetryDigestSearch } from "./run-retry-digest-search";
 import type { RetryDigestSearch } from "./run-retry-digest-search";
 import { measureDigestPayloadInventory, type DigestPayloadInventoryBase } from "./measure-digest-payload-inventory";
-import type { MetricsRow } from "./aggregate-day-metrics";
 import type { ConfiguredSearchEncoder } from "./pack-digest-vectors";
 
 type AssemblySettings = Omit<AssembleDigestDayInput,
@@ -32,8 +30,6 @@ export interface PublishDigestDayInput {
     publishedUrlKeys: ReadonlySet<string>;
     monthDays: readonly SearchDay[];
     chartPaths: ReadonlySet<string>;
-    scoreRows: readonly MetricsRow[];
-    healthRows: readonly MetricsRow[];
   };
   assembly: AssemblySettings;
   search: {
@@ -98,7 +94,7 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
   }
   const draft = assemble();
   if (!draft.changed) {
-    return { assembly: draft, search: null, searchCompleted: null, manifest: null, manifestJson: null, metrics: null, index: null };
+    return { assembly: draft, search: null, searchCompleted: null, manifest: null, manifestJson: null, index: null };
   }
   if (draft.day === null || draft.fragment === null) {
     throw new Error("Changed assembly must contain a day and fragment");
@@ -169,9 +165,6 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
     }),
     modelConfigJson: input.manifest.settings.modelConfigJson,
   });
-  const metrics = buildDayMetrics({
-    date: day.date, day, manifest, scoreRows: base.scoreRows, healthRows: base.healthRows,
-  });
   const month = day.date.slice(0, 7);
   if (base.monthDays.some(candidate => candidate.date === day.date)) {
     throw new Error("Month base must not contain the day being rebuilt");
@@ -184,5 +177,5 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
     embeddings: day.embeddings,
   };
   const index = buildMonthSearchIndex(month, [...base.monthDays, searchDay], input.search.encoder);
-  return { assembly, search, searchCompleted, manifest, manifestJson, metrics, index };
+  return { assembly, search, searchCompleted, manifest, manifestJson, index };
 }

@@ -1,7 +1,7 @@
 /** Does the source-text module clean source text by its recorded vectors and keep it inside its fence? */
 import { expect, test } from "bun:test";
 import {
-  deriveSanitizerIdentity, explainSurvivingTurnMarker, sanitizeText, UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedBlock,
+  deriveSanitizerIdentity, explainSurvivingTurnMarker, leakedAddress, sanitizeText, UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedBlock,
 } from "../src/source-text";
 import { SANITIZER_VERSION } from "../src/source-text/declare-sanitizer-version";
 import { stripHtmlComments } from "../src/source-text/strip-html-comments";
@@ -29,6 +29,15 @@ test("recorded sanitizer vectors match sanitizer-4, keep prose and are idempoten
     expect(sanitizeText(vector.input)).toBe(vector.expected);
     expect(sanitizeText(sanitizeText(vector.input))).toBe(vector.expected);
   }
+});
+
+test("email addresses and phone numbers are removed like web addresses, and figures are not", () => {
+  expect(sanitizeText("Call 1-800-555-0199 or write to refunds@claims.example today.")).toBe("Call [link] or write to [link] today.");
+  expect(sanitizeText("Ring 0800 123 4567, WhatsApp +91 98765 43210 or dial 18001234567.")).toBe("Ring [link], WhatsApp [link] or dial [link].");
+  expect(leakedAddress("Claim your refund by calling (800) 555-0199.")).toBe("output carries a URL, email address or phone number");
+  const figures = "In 2026-12-31 counts, 1,400 journeys, 1400000000 people, 1800\u20131600 BC, (1881-1973), "
+    + "CVE-2026-105519, doi:10.1016/j.envint.2022.115276, rates of 158.05-159.54 and file number 3-2025-02011.";
+  expect(sanitizeText(figures)).toBe(figures);
 });
 
 test("every code point Unicode marks default-ignorable is deleted, so none can hide a letter", () => {

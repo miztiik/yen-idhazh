@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of APAC Operational DC Capacity (%)",
+    "y": "Projected India Share (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-tve791emh5f8ny99",
+  "marks": [
+    {"derived": null,"element_id": "quantity-517-528","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "20"},
+    {"derived": null,"element_id": "quantity-1039-1042","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "15"},
+    {"derived": null,"element_id": "quantity-606-617","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "12"},
+    {"derived": null,"element_id": "quantity-986-989","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "20"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "India Today vs Projected by March 2029","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "APAC vs EMEA Global Share","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India's Share of APAC Data Centre Capacity",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

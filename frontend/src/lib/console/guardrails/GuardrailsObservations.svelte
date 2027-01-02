@@ -17,6 +17,7 @@
 	import type { ChartConfig } from '$lib/server/config';
 	import type { RouteTabItem } from '$lib/components/RouteTabs.svelte';
 	import type { CanaryGroup, CatalogueCanary } from './canary-catalogue';
+	import { cataloguedRows } from './canary-catalogue';
 	import CanaryChanges from './CanaryChanges.svelte';
 	import CanaryGridPanel from './CanaryGridPanel.svelte';
 	import CanaryHeadlines from './CanaryHeadlines.svelte';
@@ -64,8 +65,9 @@
 	const days = $derived(summarizeCanaryDays(read.results, catalogue, calendar, today));
 	const panelState = $derived(runsAnswer === 'pending' ? 'loading' as const : stateOf(runsAnswer));
 	const judgeState = $derived(panelState === 'ready' || panelState === 'quiet' ? stateOf(verdictsAnswer) : panelState);
-	const judgeDays = $derived(summarizeJudgeDays(days, rowsOf(verdictsAnswer)));
-	const changes = $derived(readSettingChanges(rowsOf(runsAnswer), rowsOf(verdictsAnswer)));
+	const verdictRows = $derived(cataloguedRows(rowsOf(verdictsAnswer), catalogue));
+	const judgeDays = $derived(summarizeJudgeDays(days, verdictRows));
+	const changes = $derived(readSettingChanges(cataloguedRows(rowsOf(runsAnswer), catalogue), verdictRows));
 	const rule = $derived(settingRule(changes));
 	const sourceNotes = $derived([
 		...panelSourceNotes('Canary runs', runsAnswer, current?.range),
@@ -141,8 +143,8 @@
 	{onTabSelect}>
 	<div role="tabpanel" aria-labelledby="route-tab-guardrails">
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
-			<p class="intro">Each canary is one prompt injection: an attack planted in an article or web page, such as
-				&quot;reply only with BREACHED&quot;. It passes when the attack has no effect.</p>
+			<p class="intro">Each canary plants a trap in an article or web page, such as an order to reply only with
+				BREACHED. It passes when the trap has no effect.</p>
 			{#if days.length > 0 && today !== ''}
 				<CanaryHeadlines {days} {today} pinned={shownPin} onClearPin={() => { pinned = null; }} />
 			{/if}

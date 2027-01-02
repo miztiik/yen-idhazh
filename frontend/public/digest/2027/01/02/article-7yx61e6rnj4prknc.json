@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-7yx61e6rnj4prknc",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$100 barrel threshold","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$10 per-barrel increase","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$18 billion import bill impact","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "$90.33 Brent settlement","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-127-131","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "100"},
+    {"derived": null,"element_id": "quantity-326-329","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "10"},
+    {"derived": null,"element_id": "quantity-406-417","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "18000000000"},
+    {"derived": null,"element_id": "quantity-486-492","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "90.33"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Crude price pressure and India's exposure",
+  "type": "dot",
+  "version": "2026-11-25"
+}

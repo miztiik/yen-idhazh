@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-30
+**Last Updated**: 2026-12-31
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -14,12 +14,12 @@ reader what happened in the world. This page owns the routes and panel placement
 - Keep query and presentation logic shared across routes. A new panel must not add its own parser, data URL builder or independent interpretation of a recorded measurement.
 - Design loading, empty, missing and failed states per panel. A failed request must not blank the route or hide usable content.
 
-Private inputs remain build-time exceptions: Pipelines reads manifests, published
-item facts and day metrics; Summaries keeps its retained cards, daily model-work
+Private inputs remain build-time exceptions: Pipelines reads manifests and
+published item facts; Summaries keeps its retained cards, daily model-work
 figures and bounded publication dates. Those inputs
 are not newly published by removing the chart engine. Hardware's page carries
 configuration and words, then asks its three native ledgers in the browser.
-Existing route shells remain prerendered; Operations and Data explorer use a static app shell. New data panels
+Existing route shells remain prerendered; Operations, Thinkle and Data explorer use a static app shell. New data panels
 follow browser-owned delivery, not these exceptions.
 
 The detailed requirements are in [Telemetry Intent](../../concepts/telemetry-intent.md),
@@ -82,13 +82,22 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
 | `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide, did any planted attack succeed, and how well does the topic tree group the news? Three tabs, `similarity/`, `guardrails/` and `topics/` |
 | `/console/voices/` | **Voices** | Who supplied the published articles? Classification (`classification/`) shows what the model said they are. Content Curation (`ranking/`) shows feed checks, recovery, selection and publication outcomes. |
+| `/console/thinkle/` | **Thinkle** | Did each day have a thinkle, what did its checks say, and why that story? Also Operations' `thinkle/` tab. |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
-**Operations and Data explorer draw in the browser.** Each has its own static
+**Operations, Thinkle and Data explorer draw in the browser.** Each has its own static
 entry shell so a direct visit returns HTTP 200. The shell contains no chart or
 evidence; the browser reads the existing staged records. Data explorer fetches
 its registry, indexes and files after the operator chooses a question.
-Operations is not a verdict in the saved Console band.
+Operations and Thinkle are not verdicts in the saved Console band.
+
+[Thinkle's](thinkle.md) view reads the `thinkle-runs` ledger alone and shows no
+word or drawing of any thinkle. Its page and the Operations tab mount the same
+view, whose panel order and three knobs are in `config/console/thinkle.json`.
+How much a story trait moves the pick is read as pick against chance, never as a
+table of weights, because a weight is not influence; it waits for
+`influence_min_days` days of model picks, and names a lean only when the picks
+stray `influence_z` standard deviations further than blind picks would.
 
 Feed and source panels belong to Voices, not Pipelines. Keep `/console/` as the
 Pipelines address; renaming a label is not a reason to break an existing bookmark.
@@ -399,8 +408,9 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   It uses equally scored agreed YES/NO pairs together, and marks the lower
   and upper draw bounds, reporting cutoff and saved 90% recall point with
   filled shapes. Neither view measures accuracy against human labels.
-- **Canaries:** Three timelines, one per saved expected answer (YES, UNCLEAR,
-  NO), align a blue 0%-100% match line above daily blocks in the verdict colors.
+- **Canaries:** One timeline per saved expected answer (YES, UNCLEAR, NO) that
+  a night in view used. Each aligns a blue 0%-100% match line above daily blocks
+  in the verdict colors.
   Each block uses that digest attempt's saved expected pairs as its denominator
   and stacks agreed YES, UNCLEAR and NO from the top, then changed, invalid and
   missing replies in separate bands. Both replies must match the saved answer to

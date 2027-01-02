@@ -4,23 +4,27 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { writeTraceContext } from "@idhazh/common-contracts";
+import { PushRetrySchema } from "@idhazh/data-delivery";
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
-import { CorpusSealSchema, CorpusStartupSchema, HarvestCorpusRequestSchema } from "./declare-corpus-contracts";
+import { CORPUS_JOB, CORPUS_PUSH_RETRY_PATH, CorpusSealSchema, CorpusStartupSchema, HarvestCorpusRequestSchema } from "./declare-corpus-contracts";
 import type { CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
 import { CorpusSettingsSchema, loadCorpusSettings } from "./load-corpus-settings";
-import { CORPUS_HEALTH_PATH, PREPARE_CORPUS_UPDATE_PATH } from "./create-corpus-app";
+import { CORPUS_HEALTH_PATH, CORPUS_LEASE_HEADER, PREPARE_CORPUS_UPDATE_PATH, PUBLISH_CORPUS_PATH } from "./create-corpus-app";
+import { createWorkflowStartup } from "./create-workflow-startup";
+import { createImportStartup } from "./create-import-startup";
 import { readCorpusDiagnostic } from "./create-corpus-event";
 import { captureCorpusFailure } from "./capture-corpus-failure";
 import { resolveCorpusPaths, resolvePrivatePath } from "./write-corpus-parts";
 import { readBoundedFile } from "./read-corpus-snapshot";
 import { readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
+import { CORPUS_PUBLICATION_EVIDENCE } from "./publish-corpus-operation";
 
 export async function runCorpusTask(input: {
-  root: string; startup: CorpusStartup; maxItems?: number;
+  root: string; startup: CorpusStartup; maxItems?: number; force?: boolean;
   signal?: AbortSignal;
   measurePrepare?: (execute: () => Promise<CorpusSeal>) => Promise<CorpusSeal>;
 }): Promise<CorpusSeal> {
@@ -30,6 +34,14 @@ export async function runCorpusTask(input: {
     input.root, startup.config_path ?? "config/corpus-harvester/harvest-corpus.json",
   ));
   if (startup.logging !== undefined) settings.logging.level = startup.logging.level;
+  const publication = startup.publication;
+  let timeout = settings.operation_timeout_ms + settings.body_read_timeout_ms;
+  if (publication !== undefined) {
+    const retry = PushRetrySchema.parse(await Bun.file(join(input.root, CORPUS_PUSH_RETRY_PATH)).json());
+    timeout += (
+      (retry.deadline_seconds[CORPUS_JOB] ?? retry.deadline_seconds.default!) + retry.minimum_confirm_seconds
+    ) * 1000;
+  }
   const failure = captureCorpusFailure();
   const cancellation = new AbortController();
   const interrupt = () => cancellation.abort();
@@ -62,17 +74,18 @@ export async function runCorpusTask(input: {
       },
       request: (origin, signal) => {
         signal.throwIfAborted();
-        const body = JSON.stringify(HarvestCorpusRequestSchema.parse({ max_items: input.maxItems }));
+        const body = JSON.stringify(HarvestCorpusRequestSchema.parse({ max_items: input.maxItems, force_add: input.force }));
         const execute = async () => {
           const requestSignal = AbortSignal.any([
-            signal, AbortSignal.timeout(settings.operation_timeout_ms + settings.body_read_timeout_ms),
+            signal, AbortSignal.timeout(timeout),
           ]);
           const resultLimit = Math.max(settings.max_snapshot_bytes, settings.logging.max_event_bytes);
           let raw: unknown;
           try {
-            const response = await fetch(new URL(PREPARE_CORPUS_UPDATE_PATH, origin), {
+            const response = await fetch(new URL(publication === undefined ? PREPARE_CORPUS_UPDATE_PATH : PUBLISH_CORPUS_PATH, origin), {
               method: "POST", redirect: "error", signal: requestSignal,
-              headers: { "Content-Type": "application/json", ...writeTraceContext(startup.run.context) },
+              headers: { "Content-Type": "application/json", ...writeTraceContext(startup.run.context),
+                ...(publication === undefined ? {} : { [CORPUS_LEASE_HEADER]: publication.lease }) },
               body,
             });
             raw = await readOperatorCommand(new Request(origin, {
@@ -85,7 +98,8 @@ export async function runCorpusTask(input: {
             // An ambiguous call is reconciled from terminal evidence, never submitted again.
             try {
               raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
-                await readBoundedFile(join(paths.scratch, "seal.json"), resultLimit, signal, "snapshot_limit"),
+                await readBoundedFile(join(paths.scratch, publication === undefined ? "seal.json" : CORPUS_PUBLICATION_EVIDENCE),
+                  resultLimit, signal, "snapshot_limit"),
               ));
             } catch (error) {
               requestSignal.throwIfAborted();
@@ -112,16 +126,27 @@ if (import.meta.main) {
     const { values } = parseArgs({
       args: Bun.argv.slice(2),
       options: {
-        startup: { type: "string" }, "max-items": { type: "string" },
+        startup: { type: "string" }, selection: { type: "string" }, "import-file": { type: "string" },
+        "permit-push": { type: "boolean" },
+        "max-items": { type: "string" }, "force-add": { type: "boolean" },
         "log-level": { type: "string" }, quiet: { type: "boolean", default: false },
       },
     });
-    if (values.startup === undefined) throw new Error("A trusted startup file is required");
-    const startupPath = await resolvePrivatePath(process.cwd(), values.startup);
-    const settings = await loadCorpusSettings(await resolvePrivatePath(process.cwd(), "config/corpus-harvester/harvest-corpus.json"));
-    const startup = CorpusStartupSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
-      await readBoundedFile(startupPath, settings.max_request_bytes, new AbortController().signal, "snapshot_limit"),
-    )));
+    if ([values.startup, values.selection, values["import-file"]].filter(value => value !== undefined).length !== 1) {
+      throw new Error("Specify one trusted startup, workflow selection or operator import file");
+    }
+    const startup = values.selection !== undefined ? await createWorkflowStartup(process.cwd(), values.selection)
+      : values["import-file"] !== undefined
+        ? await createImportStartup(process.cwd(), values["import-file"], values["permit-push"] === true) : await (async () => {
+        const path = await resolvePrivatePath(process.cwd(), values.startup!);
+        const settings = await loadCorpusSettings();
+        return CorpusStartupSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
+          await readBoundedFile(path, settings.max_request_bytes, new AbortController().signal, "snapshot_limit"),
+        )));
+      })();
+    if ((startup.publication !== undefined) !== Boolean(values["permit-push"])) {
+      throw new Error("A corpus publication requires explicit write permission");
+    }
     if (values["log-level"] !== undefined || values.quiet) {
       // Startup selects a committed settings file; logging overrides are applied by the listener below.
       startup.logging = {
@@ -130,6 +155,7 @@ if (import.meta.main) {
     }
     const seal = await runCorpusTask({
       root: process.cwd(), startup, ...(values["max-items"] === undefined ? {} : { maxItems: Number(values["max-items"]) }),
+      ...(values["force-add"] === undefined ? {} : { force: values["force-add"] }),
     });
     process.stdout.write(`${JSON.stringify(seal)}\n`);
     process.exitCode = seal.observation.status === "failed" ? 2 : 0;

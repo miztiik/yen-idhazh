@@ -1,6 +1,6 @@
 # Feed ingest planning policies
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2027-01-01
 
 Which settings does the isolated planner apply to a candidate?
 `config/feed-ingest-plan.json` supplies one global policy. The source catalog
@@ -27,7 +27,7 @@ planner. Active lifecycle status still governs source enrollment.
 The same `triage.min_words` raw technical minimum applies to every article.
 It is not the retained-word scoring curve and must not use its count.
 
-Current configuration uses stamp `2026-12-26`. Older authored planner
+Current configuration uses stamp `2027-01-01`. Older authored planner
 configurations and unsupported controls fail validation, not conversion.
 Retired bucket, share, relaxation, exposure and reserved-exploration controls
 are errors by field name, not aliases or silently ignored settings.
@@ -36,7 +36,9 @@ are errors by field name, not aliases or silently ignored settings.
 
 Harvest concurrency, request controls, structured URL exclusions, blocked
 categories and HTTP statuses apply to all feeds. `curate_articles.article_limit`
-is the maximum number of distinct eligible URLs selected, default 100.
+is the most distinct eligible URLs a run can select, default 100.
+`curate_articles.min_selection_score`, default 0.3 on the 0 to 1 selection
+scale, ends selection early, so a run can hold fewer; zero fills every slot.
 There is no source reservation or hard diversity cap. Partition settings
 assign already chosen articles and size the worker count from them
 ([partitioning](feed-partitioning.md#allocation-and-persistence)); they cannot
@@ -75,7 +77,7 @@ quality verdict.
 One effective global policy makes every candidate comparable without subject
 labels or source allocations. Source weight expresses the configured prior;
 measured substance and technical delivery have separate meanings. Soft
-feed/website penalties change order without leaving eligible URL slots unused.
+feed/website penalties change order; only the minimum score leaves slots unused.
 Changing configuration changes behavior without a source edit.
 
 ## See also

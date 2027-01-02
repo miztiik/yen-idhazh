@@ -86,7 +86,7 @@ accepting an incomplete answer or inventing a missing summary field.
 
 The API payload version and changelog are declared in
 `src/schemas/summary-result.schema.ts` as `2026-11-07`, separately from the
-fixed HTTP date. New responses always include `model`. The strict reader also
+fixed route version. New responses always include `model`. The strict reader also
 accepts older saved summary results that omit it; omission remains unknown,
 not a configured-name substitution. The private caller retains reading of its
 `2026-11-06` captures. Older HTTP products are not compatibility modes.
@@ -211,6 +211,6 @@ summary's prompt stamp.
 ## See also
 
 - [summary-generator-caller.md](summary-generator-caller.md) - preparation, full analysis and private reports.
-- [api-routing.md](api-routing.md) - fixed first-party route dates.
+- [api-routing.md](api-routing.md) - fixed first-party route versions.
 - [../architecture/summarize/model-boundary.md](../architecture/summarize/model-boundary.md) - model and content ownership.
 - [../architecture/contracts/identity.md](../architecture/contracts/identity.md) - producer identities and carriers.

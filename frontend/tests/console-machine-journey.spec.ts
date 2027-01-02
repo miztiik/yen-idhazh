@@ -118,6 +118,16 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(tokens.locator('svg[data-chart-name="paired-written"]')).toHaveAttribute('aria-label', /total tokens per run/);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await page.setViewportSize({ width: 390, height: 844 });
+	const mobileTitle = await tokens.locator('.panel-title-row').boundingBox();
+	const mobileGrain = await tokens.locator('.panel-head > .panel-actions [data-sliding-groove]').boundingBox();
+	const mobileControls = await tokens.locator('[data-panel-controls]').boundingBox();
+	expect(mobileTitle).not.toBeNull();
+	expect(mobileGrain).not.toBeNull();
+	expect(mobileControls).not.toBeNull();
+	expect(mobileGrain!.y).toBeGreaterThanOrEqual(mobileTitle!.y + mobileTitle!.height);
+	expect(mobileGrain!.x).toBeCloseTo(mobileTitle!.x, 0);
+	expect(mobileGrain!.height).toBeGreaterThanOrEqual(44);
+	expect(mobileGrain!.x + mobileGrain!.width).toBeLessThan(mobileControls!.x);
 	const extremes = panel(page, 'prompt-length-extremes');
 	await expect(extremes.locator('[data-prompt-extreme="used"]')).toContainText('Largest summary input');
 	await expect(extremes.locator('[data-prompt-extreme="used"] [data-kpi-value]')).toHaveText('900');

@@ -36,7 +36,7 @@ export async function modelRoute(report: string, evidence: 'missing' | 'quiet' |
 			const article = Object.fromEntries(ITEM_HEALTH_COLUMNS.map((column) => [column, null]));
 			const scores = evidence === 'quiet' ? [] : [1, 2].map((index) => ({
 				...score, version: '2026-10-11', date: '2030-06-14', run_id: `2030-06-14-${index}`,
-				model_id: 'recorded-model', hhem: 0.4, truncation_flagged: false,
+				item_id: 'ai-1', model_id: 'recorded-model', hhem: 0.4, truncation_flagged: false,
 				summary_words: 100, source_words: 500, source_words_before_cap: 500
 			}));
 			const articles = evidence === 'quiet' ? [] : [{
@@ -49,7 +49,7 @@ export async function modelRoute(report: string, evidence: 'missing' | 'quiet' |
 			for (const date of dates) {
 				const model = date === '2030-06-10' ? 'before-model' : 'after-model';
 				const measuredScores = evidence === 'sufficient' ? Array.from({ length: sufficientCount }, (_, index) => ({
-					...score, version: '2026-10-11', date, run_id: `${date}-one`, model_id: model,
+					...score, version: '2026-10-11', date, run_id: `${date}-one`, item_id: `ai-${index + 1}`, model_id: model,
 					url_key: `${date}-${index}`, hhem: 0.5 + index / (sufficientCount * 2), hhem_delta: 0,
 					summary_words: 100 + index * 5, source_words: 500, source_words_before_cap: 500,
 					compression: 0.2, score_ms: 1000 + index * 200
@@ -69,16 +69,13 @@ export async function modelRoute(report: string, evidence: 'missing' | 'quiet' |
 			}
 			await buildRows(state, 'summary-quality-evals', scoreDays);
 			await buildRows(state, 'item-health', itemDays);
+			// The published days the Summaries count reads: the items the score rows name.
 			if (evidence === 'populated' || evidence === 'sufficient') for (const date of dates) {
-				const metrics = join(state, 'day-metrics', '2030', '06', `${date.slice(-2)}.json`);
-				mkdirSync(dirname(metrics), { recursive: true });
-				writeFileSync(metrics, JSON.stringify({
-					items_planned: evidence === 'sufficient' ? sufficientCount : 1,
-					items_published: evidence === 'sufficient' ? sufficientCount : 1,
-					items_failed: evidence === 'sufficient' ? 1 : 0,
-					summaries_scored: evidence === 'sufficient' ? sufficientCount : 1,
-					extraction_suspect: 0
-				}));
+				const day = join(site.digest, ...date.split('-'), 'digest.json');
+				mkdirSync(dirname(day), { recursive: true });
+				writeFileSync(day, JSON.stringify({ date, runs: [], items: Array.from(
+					{ length: evidence === 'sufficient' ? sufficientCount : 1 }, (_, index) => ({ item_id: `ai-${index + 1}` })
+				) }));
 			}
 		}
 		const frontend = join(root, 'frontend');

@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
 import { RunManifestSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
-import { DayMetricsSchema } from "../../../packages/common-contracts/src/schemas/day-metrics.schema";
 import { ItemHealthRowSchema } from "../../../packages/common-contracts/src/schemas/item-health-row.schema";
 import { composeConsoleBand, type ConsoleBandInputs } from "../src/console-band-compose";
 
 const empty: ConsoleBandInputs = {
   generatedAt: "2026-01-02T12:00:00Z", anchor: "2026-01-02", windowDays: 2, first: "2026-01-01",
-  manifests: [], metrics: [], predecessorInputs: {}, checkerVersions: {},
+  manifests: [], published: {}, readInPart: null, predecessorInputs: {}, checkerVersions: {},
   feeds: [], feedHistoryComplete: true, healthRows: [], hostReadings: [],
   sources: [], declineRates: {}, successFloorPct: 70, quarantineAfter: 5,
   reliabilityFloor: 0.5, minimumDecisions: 30, declineRateFloor: 0,
@@ -20,12 +19,7 @@ function manifest(date: string, status: "completed" | "partial", succeeded: numb
     items_succeeded: succeeded, items_failed: failed, site_bytes: bytes, site_files: 1,
   }] });
 }
-const metrics = DayMetricsSchema.parse({
-  date: "2026-01-02", revision: 1, runs: 1, model_id: "model", items_published: 1,
-  items_planned: 2, items_failed: 1, visuals_rendered: 0, items_truncated: 1,
-  summaries_scored: 0, extraction_suspect: 0, sources_present: 1,
-  sources: [{ source_id: "source", published: 1, truncated: 1 }],
-});
+const counts = { published: { "2026-01-02": 1 }, readInPart: 1 };
 
 test("absent observations stay unknown", () => {
   const band = composeConsoleBand(empty);
@@ -46,7 +40,7 @@ test("a failed run wins a tie and runway uses the median daily growth", () => {
   const band = composeConsoleBand({
     ...empty,
     manifests: [manifest("2026-01-01", "completed", 2, 0, 1000000), manifest("2026-01-02", "partial", 1, 1, 1100000)],
-    metrics: [metrics],
+    ...counts,
     healthRows: [{ date: "2026-01-02", run_id: "2026-01-02-1", outcome: "failed", code: "context_exceeded", summarize_ms: "30000", prefill_ms: "1000", input_tokens: "100", cached_tokens: "0" }],
   });
 
@@ -67,7 +61,7 @@ test("consumes validated native item-health measurements without converting them
   });
   const band = composeConsoleBand({
     ...empty, manifests: [manifest("2026-01-02", "completed", 1, 0, 1000000)],
-    metrics: [metrics], healthRows: [row],
+    ...counts, healthRows: [row],
   });
   expect(band.routes[0]?.carries).toBe("The model spent 2 m of this.");
   expect(band.routes[1]?.carries).toBe("This day ran as one run, so there is nothing to compare it against.");

@@ -148,7 +148,6 @@
 		.tap-hint { display: block; color: var(--color-text-secondary); margin-top: var(--console-control-gap); }
 	}
 	svg { inline-size: 100%; max-inline-size: 100%; block-size: auto; cursor: crosshair; }
-	svg:focus:not(:focus-visible) { outline: none; }
 	svg:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 	text { font-family: var(--font-data); letter-spacing: var(--console-small-tracking); }
 </style>

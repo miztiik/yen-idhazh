@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Issue (opening) price per share, in rupees",
+    "y": "Closing price per share, in rupees"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-472hv7z83h2dekya",
+  "marks": [
+    {"derived": null,"element_id": "quantity-73-79","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "97.11"},
+    {"derived": null,"element_id": "quantity-1997-2001","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "142"},
+    {"derived": null,"element_id": "quantity-2866-2878","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "403900000"},
+    {"derived": null,"element_id": "quantity-48-51","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "98"},
+    {"derived": null,"element_id": "quantity-1964-1971","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "143.25"},
+    {"derived": null,"element_id": "quantity-2549-2553","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "140"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Sagar Defence Engineering","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Supreet Chemicals","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Krishna Buildspace","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Closing prices versus issue price on listing day",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

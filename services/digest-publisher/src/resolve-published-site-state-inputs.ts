@@ -6,7 +6,7 @@ import { COMPACT_INDEX_VERSION, CompactIndexSchema, compactPeriods, PeriodSchema
 import type { CompactIndex } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import {
-  publicationDayWindow, publicationPeriodDays, shiftPublicationDay,
+  publicationDayWindow, publicationPeriodDays,
 } from "@idhazh/common-contracts/utc-publication-window";
 import { buildCompactPath, toRelativePath } from "../../../packages/ledger-file-writer/src/ledger-paths";
 import { validateInventory } from "../../../backend/digest-publication/src/record-digest-inventory";
@@ -116,11 +116,6 @@ export async function resolveSiteStateInputsAtBase(input: {
         )));
       }
     }
-  }
-  const metrics = catalog.require("day-metrics");
-  if (metrics.grain !== "day") throw new Error("Published-site day metrics registration is invalid");
-  for (let day = prerender.start; day <= prerender.end; day = shiftPublicationDay(day, 1)) {
-    add(`state/${metrics.prefix}/${day.replaceAll("-", "/")}.json`);
   }
   const names = [...inputs].sort();
   checkNamedCount(names, limits);

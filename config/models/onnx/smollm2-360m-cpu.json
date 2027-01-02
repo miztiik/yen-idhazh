@@ -1,0 +1,12 @@
+{
+  "version": "2026-12-30",
+  "name": "SmolLM2 360M",
+  "repo": "HuggingFaceTB/SmolLM2-360M-Instruct",
+  "device": "wasm",
+  "dtype": "int8",
+  "external_data": false,
+  "on_phones": true,
+  "download_mb": 367,
+  "licence_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct",
+  "note": "Quick on a processor; often copies its stories"
+}

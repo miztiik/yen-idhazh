@@ -60,7 +60,7 @@ async function inputs(patch: Partial<Knobs> = {}) {
     triage: { ...loaded.harvest.config.triage, recency_half_life_hours: 18, recency_weight: 1 },
     curate_articles: {
       ...loaded.harvest.config.curate_articles, article_limit: 2, source_authority_weight: 0,
-      diversity: { lambda_domain: 0, lambda_feed: 0, novelty_bonus: 0 }, ...patch,
+      diversity: { lambda_domain: 0, lambda_feed: 0, novelty_bonus: 0 }, min_selection_score: 0, ...patch,
     },
   });
   const context = resolveRunContext(loaded.settings, "a".repeat(40), new Date(fixture.observed_at),
@@ -225,6 +225,17 @@ test("real stage projects exact cached components and preserves the original pop
   expect(result.losses.map(loss => loss.reason)).toEqual(["REJECTED_GLOBAL_CAPACITY_REACHED"]);
   expect(result.articles.length + result.losses.length).toBe(supplied.articles.length);
   expect(supplied.batch).toEqual(before);
+});
+
+test("min_selection_score is a share of the score ceiling, so slots can stay empty", async () => {
+  const setup = await inputs({ article_limit: 3 });
+  const all = run(setup);
+  const [best, next] = all.articles.map(row => row.ratings.marginal_score);
+  expect(best!).toBeGreaterThan(next!);
+  setup.planning.config.curate_articles.min_selection_score = (best! + next!) / 2;
+  const result = run(setup);
+  expect(names(result)).toEqual(names(all).slice(0, 1));
+  expect(result.losses.map(loss => loss.reason)).toEqual(result.losses.map(() => "REJECTED_BELOW_MINIMUM_SCORE"));
 });
 
 test("missing history remains null evidence with numeric zero adjustment and canonical website penalties", async () => {

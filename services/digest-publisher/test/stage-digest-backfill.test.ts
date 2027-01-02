@@ -60,7 +60,7 @@ test("stages only the named digest and month repair, keeps a newer inventory, an
         { root: "public", path: dayPath, bytes: Buffer.byteLength(bytes), items: 1 },
         { root: "public", path: "source-health.json", bytes: 2, items: 0 },
         { root: "public", path: "unrelated.csv", bytes: 4, items: 0 },
-        ...(includeState ? [{ root: "state", path: "day-metrics/2026/08/20.json", bytes: 17, items: 0 }] : []),
+        ...(includeState ? [{ root: "state", path: "traces/2026/08/20/run.json", bytes: 17, items: 0 }] : []),
       ],
       total_bytes: Buffer.byteLength(bytes) + 6, total_items: 1,
     });
@@ -93,7 +93,7 @@ test("stages only the named digest and month repair, keeps a newer inventory, an
       publicPath(dayPath), publicPath("publication.json"),
     ]);
     expect(candidate.inventory.entries).toContainEqual({
-      root: "state", path: "day-metrics/2026/08/20.json", bytes: 17, items: 0,
+      root: "state", path: "traces/2026/08/20/run.json", bytes: 17, items: 0,
     });
     const edited = await readFile(join(candidate.publicRoot, dayPath), "utf8");
     expect(edited).toBe(bytes.replace(`"version": "${stored.version}"`, `"version": "${repaired.version}"`)

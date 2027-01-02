@@ -31,11 +31,24 @@
     "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
     "csv-parse": "^6.1.0",
     "csv-stringify": "^6.6.0",
+    "d3-array": "^3.2.4",
+    "d3-drag": "^3.0.0",
+    "d3-force": "^3.0.0",
+    "d3-scale": "^4.0.2",
+    "d3-selection": "^3.0.0",
+    "d3-shape": "^3.2.0",
     "hono": "^4.10.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {
     "@types/bun": ">=1.5.0",
+    "@types/d3-array": "^3.2.1",
+    "@types/d3-drag": "^3.0.7",
+    "@types/d3-force": "^3.0.10",
+    "@types/d3-scale": "^4.0.9",
+    "@types/d3-selection": "^3.0.11",
+    "@types/d3-shape": "^3.1.7",
+    "happy-dom": "^20.14.6",
     "typescript": "^5.9.3"
   }
 }

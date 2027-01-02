@@ -14,12 +14,12 @@
     "./schemas/visual-attempt-row": "./src/schemas/visual-attempt-row.schema.ts",
     "./schemas/visual-data": "./src/schemas/visual-data.schema.ts",
     "./schemas/pipeline-inputs": "./src/schemas/pipeline-inputs.schema.ts",
+    "./schemas/rolling-corpus-row": "./src/schemas/rolling-corpus-row.schema.ts",
     "./validate-digest-worker-members": "./src/validate-digest-worker-members.ts",
     "./fold-item-health-detail": "./src/fold-item-health-detail.ts",
     "./read-article-labels": "./src/read-article-labels.ts",
     "./schemas/digest-day": "./src/schemas/digest-day.schema.ts",
     "./schemas/digest-run-fragment": "./src/schemas/digest-run-fragment.schema.ts",
-    "./schemas/day-metrics": "./src/schemas/day-metrics.schema.ts",
     "./schemas/digest-view": "./src/schemas/digest-view.schema.ts",
     "./schemas/search-index": "./src/schemas/digest-search-index.schema.ts",
     "./schemas/run-manifest": "./src/schemas/digest-run-manifest.schema.ts",
@@ -53,8 +53,11 @@
     "./config-files/story-dataset": "./src/schemas/config-files/story-dataset.schema.ts",
     "./config-files/encoder-comparison": "./src/schemas/config-files/encoder-comparison.schema.ts",
     "./config-files/canary-day": "./src/schemas/config-files/canary-day.schema.ts",
+    "./config-files/onnx-model": "./src/schemas/config-files/onnx-model.schema.ts",
     "./config-files/server-address": "./src/schemas/config-files/server-address.ts",
     "./config-files/topic-metrics": "./src/schemas/config-files/topic-metrics.schema.ts",
+    "./config-files/thinkle-settings": "./src/schemas/config-files/thinkle-settings.schema.ts",
+    "./config-files/thinkle-trial-set": "./src/schemas/config-files/thinkle-trial-set.schema.ts",
     "./ledger-catalog": "./src/ledger-catalog.ts",
     "./corpus-layout": "./src/corpus-layout.ts",
     "./utc-publication-window": "./src/utc-publication-window.ts",
@@ -102,6 +105,7 @@
   "dependencies": {
     "@opentelemetry/api": ">=1.9.0",
     "@opentelemetry/core": ">=2.12.0",
+    "libphonenumber-js": ">=1.13.19",
     "zod": "^4.1.12"
   },
   "devDependencies": {

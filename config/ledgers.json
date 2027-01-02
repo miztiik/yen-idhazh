@@ -298,21 +298,6 @@
       ]
     },
     {
-      "name": "day-metrics",
-      "lifecycle_status": "active",
-      "description": "One record per published day of what its runs measured, read back by the operator console.",
-      "onboarded": "2026-09-07",
-      "ledgers": [
-        {
-          "name": "day-metrics",
-          "publish_to_data_explorer": false,
-          "grain": "day",
-          "prefix": ["day-metrics"],
-          "suffix": ".json"
-        }
-      ]
-    },
-    {
       "name": "digest-fragments",
       "lifecycle_status": "active",
       "description": "Each run's own block of a published day, from which the day is assembled.",
@@ -532,6 +517,21 @@
           "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["top-stories", "selection-runs"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "thinkle-runs",
+      "lifecycle_status": "active",
+      "description": "One row per daily Thinkle run: the stories the model read, its pick, the verdicts and the time taken.",
+      "onboarded": "2026-12-31",
+      "ledgers": [
+        {
+          "name": "thinkle-runs",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["thinkle-runs"],
           "suffix": null
         }
       ]

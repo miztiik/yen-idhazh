@@ -1,0 +1,13 @@
+{
+  "version": "2026-12-30",
+  "name": "Qwen3.8 2B",
+  "repo": "CavoraPartnersGmbH/Qwen3.8-2B-Distill-ONNX",
+  "device": "webgpu",
+  "dtype": "q4f16",
+  "external_data": true,
+  "on_phones": true,
+  "gpu_block_bytes": 254279680,
+  "download_mb": 1397,
+  "licence_url": "https://huggingface.co/CavoraPartnersGmbH/Qwen3.8-2B-Distill-ONNX/blob/main/LICENSE",
+  "reasoning": { "open": "<think>", "close": "</think>", "tokens": 1024 }
+}

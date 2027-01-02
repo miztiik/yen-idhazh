@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-207hfb5c6wt4sbwj",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Total solar capacity added in Q1 2026 (4.4 GW)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Utility-scale installations in Q1 2026 (2.3 GW)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Battery capacity secured in December auctions (3 GW)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-976-982","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "gw","value": "4.4"},
+    {"derived": null,"element_id": "quantity-1041-1047","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "gw","value": "2.3"},
+    {"derived": null,"element_id": "quantity-1701-1705","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "gw","value": "3"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Brazil's Solar Capacity and Curtailment in 2026",
+  "type": "bar",
+  "version": "2026-11-25"
+}

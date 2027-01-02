@@ -1,7 +1,9 @@
 /** Name the only Council event and listener files a reporting job may seal or read. */
 import { z } from "zod";
-import { CouncilMatrixCellSchema, RunIdSchema, SlugSchema } from "@idhazh/common-contracts";
-import { ArtifactFileSchema, COUNCIL_DIRECTORY, CouncilInvocationSchema } from "@idhazh/model-guardrails/prepared-contracts";
+import {
+  ArtifactFileSchema, CouncilInvocationSchema, CouncilMatrixCellSchema, RunIdSchema, SlugSchema,
+} from "@idhazh/common-contracts";
+import { COUNCIL_DIRECTORY } from "@idhazh/serve-pipeline-apis/council-files";
 import { serverEvidenceFilename } from "@idhazh/serve-pipeline-apis/evidence";
 
 export const ReportTenant = SlugSchema.max(128);

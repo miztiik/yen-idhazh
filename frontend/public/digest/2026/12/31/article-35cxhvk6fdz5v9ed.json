@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of surveyed workers (%)",
+    "y": "Concern category"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-35cxhvk6fdz5v9ed",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Near-miss with a vehicle","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Injuries due to road conditions","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Traffic accidents","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Worked over 49 hours a week","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "No health insurance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "No accident insurance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4628-4633","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "62.2"},
+    {"derived": null,"element_id": "quantity-4727-4730","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "38"},
+    {"derived": null,"element_id": "quantity-4779-4784","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "27.5"},
+    {"derived": null,"element_id": "quantity-4868-4871","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "57"},
+    {"derived": null,"element_id": "quantity-4929-4934","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "62.2"},
+    {"derived": null,"element_id": "quantity-4969-4974","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "44.2"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Gig Workers' Safety, Hours, and Coverage Gaps",
+  "type": "dot",
+  "version": "2026-11-25"
+}

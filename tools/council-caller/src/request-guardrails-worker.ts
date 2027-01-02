@@ -3,15 +3,13 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { writeTraceContext } from "@idhazh/common-contracts";
+import { PreparedJudgeErrorSchema, writeTraceContext } from "@idhazh/common-contracts";
 import type { ServingBinding } from "@idhazh/llama-serving/binding";
-import {
-  PreparedJudgeErrorSchema, PreparedJudgeResultSchema,
-} from "@idhazh/model-guardrails/prepared-contracts";
+import { PreparedJudgeResultSchema } from "@idhazh/model-guardrails/prepared-contracts";
 import type { PreparedJudgeIdentity, PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
-import { councilShardSlots, ensureCouncilDirectory, PreparedWorkRefused } from "@idhazh/model-guardrails/prepared-files";
 import { GET_MODEL_GUARDRAILS_HEALTH_PATH, JUDGE_PREPARED_CANARY_SHARD_PATH } from "@idhazh/model-guardrails/paths";
 import { GuardrailsStartupSchema, guardrailsFailurePolicy } from "@idhazh/model-guardrails/startup";
+import { councilShardSlots, ensureCouncilDirectory, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";

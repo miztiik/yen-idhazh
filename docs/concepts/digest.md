@@ -1,6 +1,6 @@
 # Digest
 
-**Last Updated**: 2026-12-29
+**Last Updated**: 2026-12-30
 
 What a reader actually gets: the published surface, the item, and the rule that decides whether an item gets a picture. This page fixes the vocabulary and the invariants; the concrete layout and typography are Jony's territory and live in [ui-shell.md](ui-shell.md) and [design-system.md](design-system.md).
 
@@ -23,7 +23,6 @@ An item is the unit a reader consumes. It carries, at minimum:
 | **The source link** | The reader's means of verification and their exit. It is a first-class element, not a footnote. Burying it is a dark pattern. |
 | **The summary** | Our own text, of a pinned shape. Never the article body - that is never committed and never served. |
 | **A source-limit sentence** | Shown only when the reader would otherwise be surprised. A confirmed abstract says: "This is a summary of the source's abstract." A cut read says: "We could only read the first N percent of this page." An item carries **every** limit that applies to it, so a cut abstract says both. It is a sentence in the summary voice, never a badge or coloured pill. |
-| **A confidence signal** | Where the item scored low, or where the source was truncated, the reader is told, in their words, before they find out by clicking through. |
 | **A visual, or deliberately none** | See below. |
 
 Everything else earns its place by surviving a deletion attempt.
@@ -79,10 +78,7 @@ The system knows source and summary limitations that a reader cannot see. These 
 
 - A short or abstract source publishes like any other. Brevity is not a confidence band; a 100-word post can be summarized faithfully.
 - A source-limit sentence appears only where the missing context would surprise the reader. A normal short post does not get a label.
-- A low-confidence item **publishes, marked.** Suppressing it would make the digest look better than it is.
-- **The mark names what is missing, not how good the item is.** "Our summary leaves out names or figures from the opening" is something a reader can check when they click through. "Mostly matches the source" is a grade, and a reader can do nothing with it. The published item carries a `band_reason` identifier and the site owns the sentence ([evaluation.md](evaluation.md)).
-- A top-band item says nothing at all. Copy about the absence of a problem is ink a reader cannot act on.
-- **Confidence is stated per item and never as a day-level chart.** A three-segment bar of the day's bands was deleted on 2026-08-24: its proportions were the same every day (57.7 / 24.2 / 18.1 re-banded at n=447), it shared its tokens with the item mark so it trained a reader to ignore the mark that does vary, and it spread a number over hundreds of items a reader could neither locate nor act on. Colour is spent where it changes between two items on one screen.
+- **No quality warning.** A low-scoring summary publishes with no sentence, badge or mark on its card, and the day carries no chart or count of low scores. The score and band stay in the records operators see ([evaluation.md](evaluation.md#bands-not-raw-numbers)): the cut-offs' error rate has not been measured, and a grade gives a reader nothing to act on. A low score does keep a story out of the day's leading stories.
 - A partial run **still publishes.** Its failure count remains in the pipeline records rather than becoming a notice above the stories.
 - **The day's facts appear once in a compact header:** edition date, stable published count and recorded update time in UTC. The count never changes with filtering or partial loading. Missing update time adds no claim. Failure totals and additions since first publication do not belong in this reading header.
 - A run with zero successes still publishes. A day whose failures are invisible is a day nobody fixes.
@@ -287,7 +283,7 @@ So the fixture reaches it instead. The canary day the browser suite runs against
 - [../architecture/summarize/prompt.md](../architecture/summarize/prompt.md) - what the summarizer is asked for, and why the title is ours.
 - [ui-shell.md](ui-shell.md) - the layout and chrome around these items.
 - [design-system.md](design-system.md) - the visual language.
-- [evaluation.md](evaluation.md) - where the confidence signal comes from.
+- [evaluation.md](evaluation.md) - where the confidence score comes from.
 - [pipeline-loop.md](pipeline-loop.md) - the visual planning, Render and Assemble stages that produce this.
 - [../../.github/agents/reader.agent.md](../../.github/agents/reader.agent.md) - the person this page is written for.
 - [../../.github/agents/jony.agent.md](../../.github/agents/jony.agent.md) - the persona who owns the surface.
