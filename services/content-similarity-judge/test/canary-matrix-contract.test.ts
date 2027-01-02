@@ -13,6 +13,7 @@ import { askMatrixPair, buildMatrixRequest, type MatrixClient } from "../src/ask
 import { mergeReportRuns } from "../src/comparison-report/merge-report-runs";
 import { MATRIX_VERSION, matrixModelFile, type MatrixInput, type MatrixResult } from "../src/declare-canary-matrix";
 import { DEFAULT_CONFIG_DIR, REPO_ROOT } from "../src/freeze-similarity-evaluation";
+import { SimilarityCanariesSchema } from "../src/declare-similarity-canaries";
 import { streamedReplyLog } from "../src/log-streamed-reply";
 import { proveOnnxThinking } from "../src/prove-onnx-thinking";
 import { matrixProofPair } from "../src/prove-matrix-thinking";
@@ -26,6 +27,8 @@ import { selectDrawnPairs } from "../src/select-drawn-pairs-cli";
 import { selectNamedPairs } from "../src/select-named-pairs-cli";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+const yesOrNoCanaries = async () => SimilarityCanariesSchema.parse(await Bun.file(
+  `${DEFAULT_CONFIG_DIR}/judges/content-similarity-canaries.json`).json()).pairs.filter(one => one.expected !== "UNCLEAR").length;
 const key = (name: string) => sha(`https://example.test/${name}`);
 const pair = (name: string, score: number): LineReplayDay["pairs"][number] => ({
   pair_key: sha(name), left_url_key: key(`${name}-a`), right_url_key: key(`${name}-b`), cosine: 0.9,
@@ -72,10 +75,10 @@ async function freezeFull(): Promise<MatrixInput> {
     readDay: async date => days.get(date) ?? null });
 }
 
-test("a full run asks the ten YES or NO canaries and each near-line pair once, split over four slices", async () => {
+test("a full run asks every YES or NO canary and each near-line pair once, split over four slices", async () => {
   const input = await freezeFull();
   const known = input.cases.filter(one => one.cohort === "known");
-  expect(known).toHaveLength(10);
+  expect(known).toHaveLength(await yesOrNoCanaries());
   expect(new Set(known.map(one => one.expected))).toEqual(new Set(["YES", "NO"]));
   const fire = input.cases.find(one => one.id === sha("fire"))!;
   expect(fire.left).toMatchObject({ summary: "fire-a as of the judged day.", title: "Title fire-a" });
@@ -98,7 +101,7 @@ test("a named list asks exactly its pairs, whatever their score, beside the know
   const sides = published("2026-12-20", ["fire-a", "fire-b", "vote-a", "vote-b"]);
   const input = await readMatrixInput({ configRoot: DEFAULT_CONFIG_DIR, gitSha: "a".repeat(40),
     casesText: JSON.stringify(named), readDay: async date => date === sides.date ? sides : null });
-  expect(input.cases.filter(one => one.cohort === "known")).toHaveLength(10);
+  expect(input.cases.filter(one => one.cohort === "known")).toHaveLength(await yesOrNoCanaries());
   expect(input.cases.filter(one => one.cohort === "named").map(one => [one.id, one.left.summary, one.pair?.date]))
     .toEqual([[sha("vote"), "vote-a as of 2026-12-20.", "2026-12-20"], [sha("fire"), "fire-a as of 2026-12-20.", "2026-12-20"]]);
 });

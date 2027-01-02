@@ -154,8 +154,8 @@ selection, verification and the recorded byte identity.
 
 A stage that sends chat requests says in one setting whether its model thinks
 before it answers. That is the model's hidden thinking, and it is not the
-content-similarity judge's `explanation`, the short note that judge may write
-after NO or UNCLEAR.
+content-similarity judge's `explanation`, the short note that judge writes
+after its verdict.
 
 The words are llama.cpp's own:
 
