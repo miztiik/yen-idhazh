@@ -458,106 +458,6 @@ export function readShards(dir: string, months: number = LEDGER_WINDOW_MONTHS): 
 	return { rows, columns };
 }
 
-/** The counts a run settled about one day.
- *
- * Read back from the committed day-metrics record so the console does not
- * re-count them by walking the whole score ledger. The checker counts
- * refer to the day's *distinct published* items, never
- * score-ledger rows: the ledger dedupes by
- * measurement, so one item re-scored under a new stamp keeps both rows, and a
- * run may score an item it then drops (`backend/digest-publication/src/build-day-metrics.ts`).
- * The measurement distributions the console draws still read every row - only
- * these per-item counts join the published set, so only these are read here. The
- * whole record shape is `DayMetrics`; this is the slice the
- * console reduces from.
- */
-export interface DayMetrics {
-	date: string;
-	/** Items the day's runs set out to write, summed across the runs. */
-	itemsPlanned: number;
-	/** The day's distinct published set. Not a share of `itemsPlanned`: a run
-	 * skips an item the day already carries, so the three counts overlap and
-	 * leave a remainder nobody names. */
-	itemsPublished: number;
-	/** Items that failed, summed across the runs. */
-	itemsFailed: number;
-	/** Distinct published items the checker gave a faithfulness score. */
-	summariesScored: number;
-	/** Of those, the ones whose source read like page furniture. */
-	extractionSuspect: number;
-	/** Published items whose source extract the cap cut short, from the record's
-	 * `items_truncated`. Null where a record predates the field. */
-	itemsTruncated: number | null;
-}
-
-/** The day-metrics record for each named date, read one file at a time.
- *
- * Opens only `state/day-metrics/<YYYY>/<MM>/<DD>.json` for the dates handed in -
- * never a listing of the tree - so the cost is the window the caller asked for
- * and not the archive it sits in (`CLAUDE.md` Guardrail #12). Adding another
- * published day writes another file this call never opens unless the window
- * reaches it. A date with no record, or a record that cannot be read, is left
- * out of the map: the caller falls back to the raw ledger for that day, which is
- * what it read before.
- *
- * `root` is overridable for the same reason the other ledger readers' roots are:
- * the canary suite points it at a fixture state that must never reach the real
- * records.
- */
-export function dayMetrics(
-	dates: readonly string[],
-	root: string = STATE_ROOT
-): Map<string, DayMetrics> {
-	const found = new Map<string, DayMetrics>();
-	for (const date of dates) {
-		if (found.has(date)) continue;
-		const [year, month, day] = date.split('-');
-		if (!year || !month || !day) continue;
-		const path = join(root, 'day-metrics', year, month, `${day}.json`);
-		if (!existsSync(path)) continue;
-		try {
-			const parsed = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-			const scored = parsed.summaries_scored;
-			const suspect = parsed.extraction_suspect;
-			const planned = parsed.items_planned;
-			const published = parsed.items_published;
-			const failed = parsed.items_failed;
-			if (
-				typeof scored !== 'number' || typeof suspect !== 'number'
-			) {
-				throw new TypeError('a day-metrics count is missing or not a number');
-			}
-			// The producer declares all three as required non-null ints, so an
-			// absent one is a malformed record rather than an older shape.
-			if (
-				typeof planned !== 'number' ||
-				typeof published !== 'number' ||
-				typeof failed !== 'number'
-			) {
-				throw new TypeError('a day-metrics item count is missing or not a number');
-			}
-			const truncated = parsed.items_truncated;
-			found.set(date, {
-				date,
-				itemsPlanned: planned,
-				itemsPublished: published,
-				itemsFailed: failed,
-				summariesScored: scored,
-				extractionSuspect: suspect,
-				itemsTruncated: typeof truncated === 'number' ? truncated : null
-			});
-		} catch (cause) {
-			// Degrade, do not fail (`CLAUDE.md` section 1a): one unreadable record
-			// drops that day back to the ledger count, it does not take the build
-			// down for every other day.
-			console.warn(
-				`[day-metrics] ${date}: record unreadable, day falls back to the ledger - ${String(cause)}`
-			);
-		}
-	}
-	return found;
-}
-
 /** Public monthly telemetry shards, the newest `months` of them, oldest first.
  *
  * These are safe for a browser to fetch, and the console hands the whole list
@@ -860,6 +760,11 @@ function readPublishedChart(
 	}
 }
 
+/** One published day as committed, for a build-time count; null when it cannot be read. */
+export function publishedDay(date: string, root: string = DIGEST_ROOT): DigestDay | null {
+	return readNamedDay(date, root, (raw) => raw as DigestDay);
+}
+
 /** Chart references and verified assets on each published day, and what they are of.
  *
  * Counted from the day payload rather than from the manifest, because the
@@ -892,7 +797,7 @@ export function publishedCharts(
 	const inventory = new Set(files);
 	for (const date of inventoryDates(root, windowDays, files)) {
 		// Chart attribution uses the native correction run, which a reader does not download.
-		const day = readNamedDay(date, root, (raw) => raw as DigestDay);
+		const day = publishedDay(date, root);
 		if (day === null) continue;
 		const rendered = day.items.filter((item) => item.visual?.state === 'rendered');
 		const assets = rendered.filter((item) => isChartKind(item.visual?.kind))

@@ -74,10 +74,8 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
         started_at: "2026-03-31T12:00:00Z", completed_at: "2026-03-31T12:00:00Z" }],
     }));
     await put("digest/2026/03/29/run.json", JSON.stringify(manifest));
-    const candidateMetrics = "state/day-metrics/records/2026/03/29.json";
-    const anchorMetrics = "state/day-metrics/records/2026/03/31.json";
-    await put(candidateMetrics, "{}");
-    await put(anchorMetrics, "{}");
+    const anchorDay = "digest/2026/03/31/digest.json";
+    await put(anchorDay, "{}");
     const census = "state/raw/item-health/2026/03/20/census.parquet";
     const history = "state/raw/feed-ingest-plan/feed-health-state/2026/03/25/history.parquet";
     const refused = "state/raw/feed-ingest-plan/rejected-articles/2026/03/20/refused.parquet";
@@ -107,8 +105,7 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     expect(result.selectedPaths).toContain(raw);
     expect(result.selectedPaths).toContain(healthIndex);
     expect(result.selectedPaths).toContain("digest/2026/03/29/run.json");
-    expect(result.selectedPaths).toContain(candidateMetrics);
-    expect(result.selectedPaths).toContain(anchorMetrics);
+    expect(result.selectedPaths).toContain(anchorDay);
     expect(result.selectedPaths).toContain(compact);
     expect(result.selectedPaths).toContain(legacy);
     expect(result.selectedPaths).not.toContain("state/compact/task-performance/daily/2026/03/30.json");
@@ -156,6 +153,12 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     expect(pending.anchor).toBe("2026-04-02");
     expect(pending.selectedPaths).toEqual(expect.arrayContaining([census, history, refused]));
     expect(result.selectedPaths).not.toContain(history);
+
+    const widened = await create();
+    const window = await materializeConsoleInputs({
+      snapshot: widened, digestRoot: "digest", configRoot, today: date, windowDays: 3, candidateManifest: manifest,
+    });
+    expect(window.selectedPaths).toContain("digest/2026/03/30/run.json");
 
     await put("state/raw/feed-health/2026/03/31/observation.json", "{}");
     git(repo, "add", "state/raw/feed-health");

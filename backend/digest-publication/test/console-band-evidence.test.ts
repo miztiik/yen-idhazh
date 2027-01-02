@@ -66,7 +66,7 @@ test("source decisions use publications plus source failures and exclude retired
 test("configured window rejects dates outside its explicit named cover", () => {
   const inputs: ConsoleBandInputs = {
     generatedAt: "2026-01-02T12:00:00Z", anchor: "2026-01-02", first: "2025-12-31", windowDays: 2,
-    manifests: [], metrics: [], predecessorInputs: {}, checkerVersions: {},
+    manifests: [], published: {}, readInPart: null, predecessorInputs: {}, checkerVersions: {},
     feeds: [], feedHistoryComplete: true, healthRows: [], hostReadings: [],
     sources: [], declineRates: {}, successFloorPct: 70, quarantineAfter: 5,
     reliabilityFloor: 0.5, minimumDecisions: 30, declineRateFloor: 0,

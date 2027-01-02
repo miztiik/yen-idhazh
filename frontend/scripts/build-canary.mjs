@@ -840,20 +840,24 @@ canaryDay([
 	STATE
 ]);
 
-// The band is written only after the fixture's independent ledger writers finish.
-canaryDay(['--console-payloads-only', '--out', ROOT, '--state', STATE]);
-
 // This inventory describes one generated fixture run, not the archive. The
 // original eight-item producer remains the only writer of its stories.
-const inventoryNames = canaryFiles(CANARY, STATE);
-execFileSync('bun', [
-	'run', '--no-install', join('backend', 'digest-publication', 'src', 'write-canary-digest-fixture.ts'),
-	'write-inventory', CANARY, STATE
-], {
-	cwd: resolve(process.cwd(), '..'),
-	input: JSON.stringify(inventoryNames),
-	stdio: ['pipe', 'inherit', 'inherit']
-});
+function writeInventory() {
+	execFileSync('bun', [
+		'run', '--no-install', join('backend', 'digest-publication', 'src', 'write-canary-digest-fixture.ts'),
+		'write-inventory', CANARY, STATE
+	], {
+		cwd: resolve(process.cwd(), '..'),
+		input: JSON.stringify(canaryFiles(CANARY, STATE)),
+		stdio: ['pipe', 'inherit', 'inherit']
+	});
+}
+
+// The band is written only after the fixture's independent ledger writers finish. It reads each day's
+// published count from the inventory, so one is written first, and again to name the band.
+writeInventory();
+canaryDay(['--console-payloads-only', '--out', ROOT, '--state', STATE]);
+writeInventory();
 
 // Correctness tests can prepare the same native data without compiling a site.
 if (!options['fixtures-only']) {

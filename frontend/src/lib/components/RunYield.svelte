@@ -24,7 +24,7 @@
 	 * day is its caller's: `Run health` prints one readout for this chart and the
 	 * run squares together.
 	 *
-	 * The counts come from the committed day-metrics records the page already
+	 * The counts come from the run manifests and day files the page already
 	 * opens, so drawing this costs no file the console was not reading.
 	 */
 	import type { Snippet } from 'svelte';

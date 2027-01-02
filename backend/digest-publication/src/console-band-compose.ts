@@ -1,6 +1,5 @@
 /** What does the operator band say about a bounded window of validated evidence? */
 import { ConsoleBandSchema } from "../../../packages/common-contracts/src/schemas/console-band.schema";
-import type { DayMetrics } from "../../../packages/common-contracts/src/schemas/day-metrics.schema";
 import type { RunManifest } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import type { PipelineInputs } from "../../../packages/common-contracts/src/schemas/pipeline-inputs.schema";
 import { roundToEven } from "./round-to-even";
@@ -20,7 +19,10 @@ export type ConsoleBandInputs = Readonly<{
   windowDays: number;
   first: string;
   manifests: readonly RunManifest[];
-  metrics: readonly DayMetrics[];
+  /** Articles each manifest day published; a day absent here is unknown. */
+  published: Readonly<Record<string, number>>;
+  /** The newest manifest day's articles the cap cut short, or null where its day file is absent. */
+  readInPart: number | null;
   predecessorInputs: Readonly<Record<string, readonly PipelineInputs[]>>;
   checkerVersions: Readonly<Record<string, readonly string[]>>;
   feeds: readonly ConsoleBandFeed[];
@@ -130,7 +132,7 @@ function checkWindows(input: ConsoleBandInputs): void {
   const manifestDays = new Set(input.manifests.map(manifest => manifest.date));
   if (manifestDays.size !== input.manifests.length || [...manifestDays].some(day => day < input.first || day > input.anchor)) throw new Error("Manifests must name distinct days in the window");
   if (input.manifests.length && !manifestDays.has(input.anchor)) throw new Error("The window must be anchored on the newest manifest");
-  if (new Set(input.metrics.map(record => record.date)).size !== input.metrics.length || input.metrics.some(record => !manifestDays.has(record.date))) throw new Error("Day metrics must name distinct manifest days");
+  if (Object.keys(input.published).some(day => !manifestDays.has(day))) throw new Error("Published counts must name manifest days");
   if (new Set(input.feeds.map(row => row.date)).size > input.windowDays) throw new Error("Feed history exceeds the configured recorded-day window");
   if (input.hostReadings.some(row => row.host.date < before(input.anchor, input.windowDays) || row.host.date > input.anchor)) throw new Error("Host evidence falls outside the configured window");
   const predecessors = Object.entries(input.predecessorInputs).filter(([, values]) => values.length);
@@ -141,12 +143,11 @@ function checkWindows(input: ConsoleBandInputs): void {
 
 export function composeConsoleBand(input: ConsoleBandInputs): ReturnType<typeof ConsoleBandSchema.parse> {
   checkWindows(input);
-  const records = new Map(input.metrics.map(record => [record.date, record]));
   const days: BandDay[] = input.manifests.map(manifest => ({
-    date: manifest.date, runs: manifest.runs, published_items: records.get(manifest.date)?.items_published ?? 0,
+    date: manifest.date, runs: manifest.runs, published_items: input.published[manifest.date] ?? 0,
   })).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const newest = days.at(-1) ?? null;
-  const model = newest === null ? null : modelFacts(input.healthRows, records.get(newest.date)?.items_truncated ?? null);
+  const model = newest === null ? null : modelFacts(input.healthRows, input.readInPart);
   const feed = consoleBandFeedTrouble(input.feeds, input.quarantineAfter, input.feedHistoryComplete);
   const planned = Object.fromEntries((newest?.runs ?? []).filter(run => run.shards !== null).map(run => [run.run_id, run.shards!]));
   const candidates: Record<Route, Candidate | null> = {

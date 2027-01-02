@@ -1,8 +1,9 @@
 import { chartConfig, committedFloor, consoleConfig, evaluationConfig, leadingMin, leadingStories, observabilityConfig, uiConfig } from '$lib/server/config';
+import { countScoredItems } from '$lib/console/count-scored-items';
 import { type DayScoredCounts } from '$lib/console/eval-instruments';
 import { modelWork, workDates } from '$lib/server/model-work';
 import { evalRows, itemHealthRows } from '$lib/server/ledger-rows';
-import { dayMetrics, publishedDates } from '$lib/server/payload';
+import { publishedDates, publishedDay } from '$lib/server/payload';
 import { windowDay } from '$lib/server/window-day';
 import { windowOfDays } from '$lib/charts/viewport';
 import { measurementOff, recordingNotes, recordNotesByWindow } from '$lib/console/recording';
@@ -19,10 +20,11 @@ export async function load() {
 	const span = windowOfDays(day, widest, shared.today_anchor);
 	const windows = shared.window_presets.map((days) => ({ days, ...windowOfDays(day, days, shared.today_anchor) }));
 	const [scores, health] = await Promise.all([evalRows(span), itemHealthRows(span)]);
-	const metrics = dayMetrics(workDates(scores.rows, health.rows));
-	const counts = new Map<string, DayScoredCounts>([...metrics].map(([date, record]) => [
-		date, { scored: record.summariesScored }
-	]));
+	const counts = new Map<string, DayScoredCounts>(workDates(scores.rows, health.rows).flatMap((date) => {
+		const day = publishedDay(date);
+		if (day === null) return [];
+		return [[date, { scored: countScoredItems(day, scores.rows.filter((row) => row.date === date)) }]];
+	}));
 	const days = modelWork(scores.rows, health.rows, counts).flatMap((row) => {
 		if (row.kind !== 'day') return [];
 		const settled = counts.get(row.day.date);

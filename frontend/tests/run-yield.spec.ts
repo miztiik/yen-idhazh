@@ -4,6 +4,7 @@ import {
 	placeOnYieldAxis,
 	plannedDays,
 	runYield,
+	runYieldSources,
 	yieldRuns,
 	YIELD_AXIS_TICKS,
 	type RunYieldSource
@@ -48,6 +49,19 @@ function fixture(): RunYieldSource[] {
 		{ date: '2026-09-04', itemsPlanned: 4, itemsPublished: 5, itemsFailed: 0 }
 	];
 }
+
+test('planned and failed come from the runs, published from the day, inside the window', () => {
+	const sources = runYieldSources(
+		[
+			{ date: '2026-09-04', planned: 6, failed: 1 },
+			{ date: '2026-09-02', planned: 3, failed: 0 },
+			{ date: '2026-08-31', planned: 2, failed: 0 }
+		],
+		new Map([['2026-09-04', { items: 4 }], ['2026-08-31', { items: 2 }]]),
+		{ start: '2026-09-01', end: '2026-09-04' }
+	);
+	expect(sources).toEqual([{ date: '2026-09-04', itemsPlanned: 6, itemsPublished: 4, itemsFailed: 1 }]);
+});
 
 test('one column a day, including the days nothing recorded', () => {
 	const load = runYield(fixture(), { start: '2026-09-01', end: '2026-09-04' });

@@ -1,11 +1,9 @@
-/** Which bounded manifest and day-metrics records support the console band? */
+/** Which bounded manifests support the console band? */
 import { readFile } from "node:fs/promises";
 import { DateStampSchema } from "@idhazh/common-contracts";
 import { readHistoricalRunManifest } from "@idhazh/common-contracts/read-run-manifest";
 import { daysAscending, regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { RunManifestSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
-import { DayMetricsSchema } from "../../../packages/common-contracts/src/schemas/day-metrics.schema";
-import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 
 function windowMonths(days: number): number {
   let widest = 1;
@@ -22,7 +20,7 @@ function windowMonths(days: number): number {
   return widest;
 }
 
-async function optional(root: string, name: string): Promise<string | null> {
+export async function readOptionalEvidence(root: string, name: string): Promise<string | null> {
   try {
     return await readFile(await regularLedgerPath(
       root, name, "file", () => new Error("Console evidence is not a regular file"),
@@ -35,8 +33,6 @@ async function optional(root: string, name: string): Promise<string | null> {
 
 export async function readConsoleManifestHistory(input: {
   digestRoot: string;
-  stateRoot: string;
-  configRoot: string;
   today: string;
   windowDays: number;
 }) {
@@ -46,10 +42,6 @@ export async function readConsoleManifestHistory(input: {
     || !Number.isSafeInteger(input.windowDays) || input.windowDays < 1) {
     throw new Error("Invalid console manifest window");
   }
-  const registry = await regularLedgerPath(input.configRoot, "ledgers.json", "file",
-    () => new Error("Ledger registry is not a regular file"));
-  const metricsLedger = parseLedgerCatalog(JSON.parse(await readFile(registry, "utf8"))).require("day-metrics");
-  if (metricsLedger.grain !== "day") throw new Error("day-metrics ledger registration is invalid");
   const monthEnd = new Date(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth() + 1, 0));
   const oldest = new Date(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth() - windowMonths(input.windowDays) + 1, 1));
   const discovery = daysAscending(oldest.toISOString().slice(0, 10), monthEnd.toISOString().slice(0, 10)).reverse();
@@ -57,9 +49,9 @@ export async function readConsoleManifestHistory(input: {
   const manifest = async (date: string) => {
     if (cache.has(date)) return cache.get(date)!;
     const partition = date.replaceAll("-", "/");
-    const raw = await optional(input.digestRoot, `${partition}/run.json`);
+    const raw = await readOptionalEvidence(input.digestRoot, `${partition}/run.json`);
     const parsed = raw === null ? null : await readHistoricalRunManifest(JSON.parse(raw), async () => {
-      const day = await optional(input.digestRoot, `${partition}/digest.json`);
+      const day = await readOptionalEvidence(input.digestRoot, `${partition}/digest.json`);
       return day === null ? null : JSON.parse(day);
     });
     if (parsed !== null && parsed.date !== date) throw new Error("Console manifest belongs to another day");
@@ -77,17 +69,9 @@ export async function readConsoleManifestHistory(input: {
   firstDate.setUTCDate(firstDate.getUTCDate() - input.windowDays + 1);
   const first = firstDate.toISOString().slice(0, 10);
   const manifests: ReturnType<typeof RunManifestSchema.parse>[] = [];
-  const metrics: ReturnType<typeof DayMetricsSchema.parse>[] = [];
   for (const date of daysAscending(first, anchor)) {
     const held = await manifest(date);
-    if (!held) continue;
-    manifests.push(held);
-    const raw = await optional(input.stateRoot, `${metricsLedger.prefix}/${date.replaceAll("-", "/")}.json`);
-    if (raw !== null) {
-      const record = DayMetricsSchema.parse(JSON.parse(raw));
-      if (record.date !== date) throw new Error("Console day metrics belong to another day");
-      metrics.push(record);
-    }
+    if (held) manifests.push(held);
   }
   const oldestPrior = new Date(firstDate);
   oldestPrior.setUTCDate(oldestPrior.getUTCDate() - input.windowDays);
@@ -101,5 +85,5 @@ export async function readConsoleManifestHistory(input: {
       break;
     }
   }
-  return { anchor, first, manifests, metrics, predecessorInputs };
+  return { anchor, first, manifests, predecessorInputs };
 }
